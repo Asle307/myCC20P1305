@@ -40,5 +40,5 @@ __pycache__/
 *~
 .DS_Store
 
-# Locally provisioned secure-link keys (never commit actual PSKs).
+# Locally provisioned DEMO keys (never commit actual PSKs).
 *.psk

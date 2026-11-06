@@ -1,11 +1,12 @@
-# Secure Bluetooth byte-stream protocol v1
+# DEMO Bluetooth byte-stream protocol v2
 
-The Linux C application in `software/secure_link/` carries UTF-8 chat and files
+The Linux C application in `software/demo/` carries UTF-8 chat and files
 between a KV260 (role 0, responder) and a paired HC-05 SPP laptop (role 1,
 initiator). KV260 application AEAD uses the existing AXI4-Lite core through
 `aead_uio_api.h`; laptop application AEAD and both handshakes use OpenSSL.
-The production CLI has no software fallback for KV260. Test builds explicitly
-use socket pairs and software AEAD for both roles. No RTL changes are needed.
+The KV260 has no software fallback. Test builds (`DEMO_TESTING`) accept a
+connected socket with `--test-fd` and use OpenSSL on both roles; production
+builds reject that option. No RTL changes are needed.
 
 This is a PSK demo between provisioned trusted endpoints. Bluetooth pairing
 is a transport prerequisite, not the application authentication mechanism.
@@ -20,7 +21,7 @@ The PSK is an unencoded 32-byte random file. Each process checks a regular,
 non-symlink file, exactly 32 bytes, owned by its effective UID, owner-readable,
 with no group/other permissions. It never prints the PSK or traffic keys.
 
-All handshake headers are eight bytes: ASCII `SLH1`, message type (one byte),
+All handshake headers are eight bytes: ASCII `SLH2`, message type (one byte),
 role (one byte), then two zero bytes. Challenges are 32 fresh bytes from
 OpenSSL `RAND_bytes`; RNG failure aborts. Lengths below include the header.
 The fixed transcript `T` is the 40-byte client hello followed by the 40-byte
@@ -33,7 +34,7 @@ server hello (without its MAC), in this order.
 | 3 | laptop to KV260 | 3 | client MAC | 40 |
 | 4 | KV260 to laptop | 4 | finished MAC | 40 |
 
-`MAC(K, L) = HMAC-SHA-256(K, ASCII("secure-link-v1 ") || ASCII(L) || T)`.
+`MAC(K, L) = HMAC-SHA-256(K, ASCII("secure-link-v2 ") || ASCII(L) || T)`.
 There are no implicit NULs or separators. Types 2/3 use the PSK and labels
 `server`/`client`. Verification uses constant-time comparison. Both sides
 validate exact message types, roles and reserved bytes; role labels prevent
@@ -42,39 +43,38 @@ reflection.
 Derive each 32-byte traffic key with HKDF-SHA-256, IKM=PSK, salt=SHA-256(T),
 and info equal to exactly one of these ASCII strings:
 
-- `secure-link-v1 kv260 to laptop` (direction 0)
-- `secure-link-v1 laptop to kv260` (direction 1)
+- `secure-link-v2 kv260 to laptop` (direction 0)
+- `secure-link-v2 laptop to kv260` (direction 1)
 
 Type 4 uses the direction-0 key and label `finished`. KV260 enables
 application data after verifying the client MAC and sending finished; laptop
 enables it after verifying finished. Stream ordering puts finished before any
 KV260 application record. Neither accepts early application records. Any
-handshake failure closes the session and clears software key material.
+handshake failure closes the session and clears software key material. The
+version marker and key labels separate this incompatible wire format from v1.
 Each fixed handshake message has its own complete-operation timeout.
 
 ## Application record
 
 No native Verilog word framing crosses Bluetooth. The byte stream contains a
-24-byte header, `length` ciphertext bytes and a 16-byte Poly1305 tag. The
+16-byte header, `length` ciphertext bytes and a 16-byte Poly1305 tag. The
 entire header, exactly as transmitted, is AEAD AAD. Integers are unsigned,
-network byte order. Buffers are fixed, with a 4096-byte payload limit checked
+network byte order. Buffers are fixed, with a 4095-byte payload limit checked
 before reading the body. A malformed header terminates the session; the
 receiver does not search arbitrary bytes for a new magic value.
 
-| Offset | Size | Meaning |
+| Offset | Bits | Meaning |
 |---|---|---|
-| 0 | 4 | ASCII `SLF1` |
-| 4 | 1 | version 1 |
-| 5 | 1 | message type below |
-| 6 | 1 | direction: sender role 0 or 1 |
-| 7 | 1 | zero |
-| 8 | 8 | directional sequence, starting at zero |
-| 16 | 4 | ciphertext/plaintext byte length, 0..4096 |
-| 20 | 4 | zero |
+| 0 | 8 | magic `0x36` |
+| 1 | 7 high bits | one-hot message type below; exactly one bit must be set |
+| 1 | 1 low bit | direction: sender role 0 or 1 |
+| 2 | 4 high bits | reserved; must be zero |
+| 2–3 | 12 low bits | ciphertext/plaintext byte length, 0..4095 |
+| 4–15 | 96 | directional sequence and ChaCha20-Poly1305 nonce, starting at zero |
 
-Nonce = four zero bytes followed by the eight network-order sequence bytes.
+The 12 sequence bytes, in network byte order, are passed directly as nonce.
 Separate directional keys permit the same numeric sequence in each direction.
-Sequence counters never wrap; UINT64_MAX is refused. A successful encryption
+Sequence counters never wrap; the all-ones 96-bit value is refused. A successful encryption
 consumes its sequence even if writing the frame fails, and that session then
 ends. New process runs negotiate new traffic keys from fresh challenges.
 
@@ -88,26 +88,30 @@ authenticated future sequence. These are local diagnostic results; the wire
 format and failure behavior are unchanged. Any rejection while transferring
 a file aborts the session and removes its temporary file. Hardware/backend
 failures are fatal. Invalid direction, unsupported version/type, reserved
-bits, excessive length or invalid authenticated application state is fatal.
+bits, an invalid type or invalid authenticated application state is fatal.
 
-| Type | Name | Plaintext body |
+| One-hot Type value | Name | Plaintext body |
 |---|---|---|
-| 1 | CHAT | 1..4096 UTF-8 bytes, without terminal control characters except tab |
-| 2 | OFFER | u64 total size, followed by 1..128 filename bytes |
-| 3 | READY | empty |
-| 4 | REFUSE | empty |
-| 5 | CHUNK | 1..4096 file bytes |
-| 6 | ACK | u64 cumulative accepted file bytes |
-| 7 | END | u64 final total size |
-| 8 | COMPLETE | u64 final total size |
-| 9 | RECEIPT | u64 accepted CHAT sequence |
-| 10 | CLOSE | empty |
-| 11 | PING | empty |
-| 12 | PONG | empty |
+| `0x01` | CHAT | 1..4095 UTF-8 bytes, without terminal control characters except tab |
+| `0x02` | OFFER | u64 big-endian total size, followed by 1..128 filename bytes |
+| `0x04` | CHUNK | 1..4095 file bytes |
+| `0x08` | ACK | one status byte: `00` accepted/success or `01` refused OFFER |
+| `0x10` | END | u64 big-endian final total size |
+| `0x20` | HEARTBEAT | empty |
+| `0x40` | CLOSE | empty |
 
-All of these, including acknowledgements and close, use AEAD. Only one local
-chat awaits a receipt at once. No message is automatically resent. `/tamper`
-and `/replay` first send a normal CHAT, wait for its authenticated RECEIPT,
+For example, a laptop CHAT of five bytes at sequence zero has the header
+`36 03 00 05 00 00 00 00 00 00 00 00 00 00 00 00`. This is followed by five
+ciphertext bytes and a 16-byte tag, for 37 bytes total. A maximum-size frame is
+4127 bytes. A CHAT always uses one frame and is not fragmented.
+
+All of these, including acknowledgements and close, use AEAD. A sender waits
+for one ACK after each CHAT, OFFER, CHUNK or END before issuing another such
+operation. The sender's pending state identifies the acknowledged operation;
+ACK and HEARTBEAT require no ACK. A concurrent OFFER while a local CHAT awaits
+its ACK is refused, preserving the unambiguous one-byte ACK interpretation.
+No message is automatically resent. `/tamper`
+and `/replay` first send a normal CHAT, wait for its authenticated ACK,
 then deliberately inject a modified copy or exact replay of that accepted
 wire frame. Tamper flips the first ciphertext byte and leaves the original
 tag. The demo does not perform another encryption with a used nonce, does
@@ -116,7 +120,7 @@ replayed text twice. These injections are explicit demo actions.
 
 ## File state and publication
 
-Maximum total size is 10 MiB (10,485,760 bytes), including zero-byte files.
+Maximum total size is 1 MiB (1,048,576 bytes), including zero-byte files.
 The sender snapshots a regular non-symlink file's size and rejects a size
 change/truncation while reading. In-place content edits of unchanged size
 are outside the snapshot guarantee; avoid modifying an outgoing file.
@@ -126,13 +130,13 @@ incoming offers; simultaneous offers are both refused without deadlock.
 | Current state | Event | Action / next state |
 |---|---|---|
 | IDLE | local file | OFFER / TX_OFFER |
-| IDLE | safe OFFER, destination absent | create private temp, READY / RX |
-| TX_OFFER | READY | first CHUNK / TX_ACK; or END / TX_COMPLETE if empty |
-| TX_OFFER | REFUSE | close source / IDLE |
-| TX_ACK | matching ACK | next CHUNK / TX_ACK; or END / TX_COMPLETE |
-| TX_COMPLETE | matching COMPLETE | close source, report delivery / IDLE |
+| IDLE | safe OFFER, destination absent | create private temp, ACK success / RX |
+| TX_OFFER | ACK success | first CHUNK / TX_ACK; or END / TX_COMPLETE if empty |
+| TX_OFFER | ACK refused | close source / IDLE |
+| TX_ACK | ACK success | next CHUNK / TX_ACK; or END / TX_COMPLETE |
+| TX_COMPLETE | ACK success | close source, report delivery / IDLE |
 | RX | CHUNK within declared size | write authenticated bytes to temp, ACK / RX |
-| RX | END matching declared and received size | publish, COMPLETE / IDLE |
+| RX | END matching declared and received size | publish, ACK success / IDLE |
 | any | protocol, IO, progress timeout or disconnect | close session, delete temp |
 
 Filenames use ASCII letters, digits, dot, dash and underscore, cannot start
@@ -147,8 +151,8 @@ Only authenticated chunks enter the temporary file. END must authenticate and
 confirm both advertised and received totals. The receiver fsyncs and closes
 the temp, then publishes it with `linkat` and unlinks the temporary name;
 link creation atomically refuses any destination that appeared meanwhile.
-It fsyncs the directory before sending COMPLETE. This requires a filesystem
-supporting same-directory hard links (e.g. ext4); failure aborts. A lost COMPLETE
+It fsyncs the directory before sending the END acknowledgement. This requires a filesystem
+supporting same-directory hard links (e.g. ext4); failure aborts. A lost final ACK
 may leave a fully authenticated published file at the receiver while the
 sender reports failure; it is never overwritten or resumed. No partial file
 is published. Graceful exit, SIGINT/SIGTERM, IO and protocol errors remove
@@ -171,12 +175,48 @@ reset. Before opening UIO, the API requires the FPGA Manager `fpga0` state
 health. Software deadlines cannot interrupt a stalled individual MMIO access.
 FPGA reset does not promise hardware key-register zeroization.
 
-PING every five seconds and an authenticated-receive timeout of 30 seconds
-detect an idle UART whose Bluetooth connection disappeared without a serial
-EOF. Pending chat receipts and file progress also have 30-second deadlines;
+Each side sends HEARTBEAT every five seconds without replying to received
+HEARTBEATs. An authenticated-receive timeout of 30 seconds detects an idle
+UART whose Bluetooth connection disappeared without a serial EOF. Pending chat receipts and file progress also have 30-second deadlines;
 heartbeats do not extend those deadlines. Partial frames use the configurable
 frame timeout. There is no reconnect, application retransmission or partial
 file resume. Restart both endpoints after a fatal error.
 
-See the [operator guide](../../software/secure_link/README.md) for provisioning,
-Bluetooth/driver checks, execution and the actual validation status.
+See the [operator guide](../../software/demo/README.md) for how to run the demo,
+the [setup page](../../software/demo/SETUP.md) for provisioning and Bluetooth
+and driver checks, and the [test page](../../software/demo/TESTING.md) for the
+hardware status.
+
+## Optional activity console
+
+A launcher can pass a dedicated inherited pipe using `DEMO_EVENT_FD`. The C CLI
+validates that it is a writable pipe and emits bounded JSONL metadata records
+with nonblocking writes; the ordinary diagnostic host does not depend on this
+logger. Fields are `event`, `detail`, `mono_ms` (host monotonic time) and
+`dropped`. The Python relay adds `source` and `run` and forwards them over a
+bounded nonblocking loopback TCP connection. The console stamps receipt UTC
+time; monotonic clocks from different hosts must not be directly compared.
+Monitoring is best effort and does not change authentication, sequence checks,
+wire records, output publication or hardware register traffic. No keys,
+plaintext, ciphertext dumps, intermediate cryptographic states, filenames or
+file contents are included by the emitter. Local verbose dumps are separate.
+
+`aead_uio_crypt_traced` optionally reports configuration, START issuance, input
+section submission, private output staging, final DONE/READY, rejection and
+soft-reset issuance at section boundaries. It reuses the existing polling
+snapshots and performs no extra MMIO reads. Notifications are software
+observations, not inner ChaCha20/Poly1305 pipeline events. The `[MODEL]`
+algorithm guide is explicitly explanatory. Exact internal RTL transitions
+and FPGA cycle measurements remain outside this interface.
+
+The console accepts bounded records only on loopback, sanitizes terminal
+controls and can create a new mode-0600 JSONL log. Other local processes can
+inject diagnostic events; this channel is not an authorization or attestation
+source. Remote kv260 telemetry is carried over an authenticated SSH reverse
+tunnel, while application data continues over Bluetooth. See the
+[operator guide](../../software/demo/README.md) for the three-terminal setup.
+
+Status lines show the local time as `(HH:MM:SS)[TAG]`. The console, launchers
+and endpoint share one tag palette. The relay reconnects its loopback log
+connection after a collector restart without touching the application
+transport or the sequence and key state. Dropped diagnostics are not replayed.

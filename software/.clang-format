@@ -1,0 +1,40 @@
+# C style for software/. Run: clang-format -i software/*.[ch] software/demo/*.[ch] software/tests/*.c
+BasedOnStyle: LLVM
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 120
+UseTab: Never
+
+# Function bodies open on their own line; control blocks keep the brace on
+# the same line; else and else-if start a new line after the closing brace.
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+  BeforeElse: true
+  AfterControlStatement: Never
+  AfterStruct: false
+  AfterEnum: false
+  AfterUnion: false
+  SplitEmptyFunction: true
+
+# Line up related declarations, assignments and macro values.
+AlignConsecutiveDeclarations: AcrossComments
+AlignConsecutiveAssignments: AcrossComments
+AlignConsecutiveMacros: AcrossComments
+AlignTrailingComments: true
+AlignEscapedNewlines: Left
+
+PointerAlignment: Right
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+AlwaysBreakAfterReturnType: None
+BinPackArguments: true
+BinPackParameters: true
+IndentCaseLabels: false
+SortIncludes: Never
+SpaceBeforeParens: ControlStatements
+Cpp11BracedListStyle: true
+ReflowComments: false

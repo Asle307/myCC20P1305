@@ -16,8 +16,8 @@ import gen_vectors as gen
 class HostTests(unittest.TestCase):
     def test_builtin_rfc_literals(self):
         source = (ROOT / "software/aead_uio.c").read_text()
-        cipher = re.search(r"static const char ciphertext_hex\[\] =\s*(.*?);", source, re.S)
-        plain = re.search(r"static const uint8_t plaintext\[\] =\s*(.*?);", source, re.S)
+        cipher = re.search(r"static const char\s+ciphertext_hex\[\]\s*=\s*(.*?);", source, re.S)
+        plain = re.search(r"static const uint8_t\s+plaintext\[\]\s*=\s*(.*?);", source, re.S)
         self.assertEqual(bytes.fromhex("".join(re.findall(r'"([0-9a-f]+)"', cipher[1]))), gen.RFC_CIPHERTEXT)
         self.assertEqual("".join(re.findall(r'"([^\"]*)"', plain[1])).encode("ascii"), gen.rfc_vector().plaintext)
         for literal in (gen.rfc_vector().nonce.hex(), gen.rfc_vector().aad.hex(), gen.RFC_TAG.hex()):

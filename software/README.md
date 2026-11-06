@@ -218,13 +218,18 @@ cooperating API/diagnostic clients, not arbitrary MMIO users. The diagnostic
 internals in `aead_uio_internal.h` retain public-fixture comparisons and the
 existing benchmark semantics; applications must use the safe public API.
 
-The [secure HC-05 CLI](secure_link/README.md) adds PSK session authentication,
+The [DEMO CLI](demo/README.md) adds PSK session authentication,
 bidirectional chat, authenticated chunked files and tamper/replay demos.
 It requires OpenSSL; full laptop RFCOMM builds also require BlueZ development
 files. Install those dependencies before running the complete software test
 suite. The diagnostic host/API alone still build without OpenSSL or BlueZ;
 its existing focused tests can run with
 `.venv/bin/python -m unittest discover -s software/tests -p test_uio.py -v`.
-The [wire specification](../docs/interfaces/secure_link.md) describes the
+The [wire specification](../docs/interfaces/demo.md) describes the
 new application protocol. Its live board/radio acceptance status is recorded
 separately from the historical UIO measurements above.
+
+The DEMO guide also describes the [activity console](demo/README.md#reading-the-log).
+UIO phase callbacks report
+section submissions, private output staging and DONE/AUTH_OK from the existing
+status reads. Algorithm explanations are labeled as models, not hardware traces.

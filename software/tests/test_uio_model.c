@@ -151,6 +151,21 @@ static void model_write(void *context, unsigned offset, uint32_t value)
     }
 }
 
+struct trace_log {
+    const char *phases[32];
+    size_t count;
+};
+
+static void observe_phase(void *context, const char *phase, uint32_t status,
+                           size_t sent, size_t received)
+{
+    struct trace_log *log = context;
+    assert(log->count < 32);
+    assert(sent <= 64 && received <= 64);
+    if (!strcmp(phase, "done_ready")) assert((status & (DONE | READY)) == (DONE | READY));
+    log->phases[log->count++] = phase;
+}
+
 int main(void)
 {
     size_t index;
@@ -271,6 +286,36 @@ int main(void)
         assert(!memcmp(tag, test->tag, 16));
         assert(munmap(tag, (size_t)page_size) == 0);
         fclose(backing);
+    }
+    for (index = 0; index < 3; ++index) {
+        struct model baseline = {0}, traced = {0};
+        struct io baseline_bus = {model_read, model_write, &baseline};
+        struct io traced_bus = {model_read, model_write, &traced};
+        struct trace_log log = {0};
+        const struct test_case *test = &fixtures[index].test;
+        uint8_t output[114], traced_output[114], tag[16], traced_tag[16];
+        int result;
+        size_t i;
+        baseline.fixture = traced.fixture = &fixtures[index];
+        memcpy(tag, test->tag, sizeof(tag));
+        memcpy(traced_tag, tag, sizeof(tag));
+        memset(output, 0xa5, sizeof(output));
+        memset(traced_output, 0xa5, sizeof(traced_output));
+        result = aead_uio_crypt(&baseline_bus, test->encrypt, test->key, test->nonce,
+                                test->aad, test->aad_bytes, test->input, test->payload_bytes,
+                                tag, output, 5000);
+        assert(aead_uio_crypt_traced(&traced_bus, test->encrypt, test->key, test->nonce,
+                                     test->aad, test->aad_bytes, test->input, test->payload_bytes,
+                                     traced_tag, traced_output, 5000, observe_phase, &log) == result);
+        assert(!memcmp(output, traced_output, sizeof(output)) && !memcmp(tag, traced_tag, sizeof(tag)));
+        assert(baseline.status_reads == traced.status_reads); /* No extra MMIO reads. */
+        assert(baseline.starts == traced.starts && baseline.resets == traced.resets);
+        assert(log.count >= 6 && !strcmp(log.phases[0], "wait_ready"));
+        assert(!strcmp(log.phases[1], "configured") && !strcmp(log.phases[2], "start_issued"));
+        assert(!strcmp(log.phases[log.count - 1], result ? "soft_reset_issued" : "output_released"));
+        if (result) {
+            for (i = 0; i < log.count; ++i) assert(strcmp(log.phases[i], "output_released"));
+        }
     }
     {
         struct model model = {0};

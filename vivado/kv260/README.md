@@ -51,7 +51,8 @@ run synthesis and implementation in the GUI. Check routed timing and DRC,
 then Generate Bitstream. Use fresh reports for resource/frequency claims.
 The standalone Virtex-7 OOC project remains a separate native-core comparison.
 
-Program this project's bitstream with the lab's existing `update_bitstream.sh`.
+Program this project's bitstream on the board with
+`software/demo/demo.sh bitstream` or the lab's existing `update_bitstream.sh`.
 Follow the [Linux host guide](../../software/README.md) to compile `aead_uio.c`
 and run RFC encrypt, valid-tag decrypt, bad-tag rejection and optional verified
 throughput measurements. The guide records the existing KV260 observations.

@@ -4,6 +4,7 @@
 |---|---|---|
 | `gen_vectors.py` | Independent AEAD fixtures, inspection and captured-output checks | `.venv/bin/python script/gen_vectors.py --help` |
 | `clean.py` | Allowlisted, tracked-file-aware cleanup | `make clean DRY_RUN=1` or `make distclean DRY_RUN=1` |
+| `kv260/` | Laptop-to-board DHCP/NAT over RJ45 | See [`kv260/README.md`](kv260/README.md) |
 
 The Makefile is for housekeeping only. Simulation, packaging and implementation
 remain in the Vivado GUI. `dv/waves/gui.tcl` only selects/logs a waveform preset
