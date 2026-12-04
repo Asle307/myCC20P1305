@@ -5,7 +5,8 @@ set wave_files {}
 foreach preset [glob -nocomplain [file join $wave_dir tb_*.wcfg]] {
     set top [file rootname [file tail $preset]]
     if {[llength [get_objects -quiet /${top}/u_test/i_clk]] != 0 ||
-        [llength [get_objects -quiet /${top}/i_clk]] != 0} {
+        [llength [get_objects -quiet /${top}/i_clk]] != 0 ||
+        [llength [get_objects -quiet /${top}/r_clk]] != 0} {
         lappend wave_files $preset
     }
 }

@@ -1,2 +1,2 @@
-# Standalone core clock: 200 MHz.
-create_clock -name i_clk -period 5.000 -waveform {0.000 2.500} [get_ports {i_clk}]
+# Standalone core clock: 240 MHz.
+create_clock -name i_clk -period 4.166 -waveform {0.000 2.083} [get_ports {i_clk}]
