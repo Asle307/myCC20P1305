@@ -1,0 +1,13 @@
+Part,Variant,Slices_or_CLBs,Unit_Type,LUT,LUTRAM,FF,RAMB36,RAMB18,DSP,URAM,Target_MHz,WNS_ns,WHS_ns,Achieved_MHz,Cycles_per_16B,Throughput_Gbps,Throughput_per_Unit_Mbps,Report_Dir
+xc7v2000tflg1925-2,v1_dsp_bram,4241,Slice,11897,86,15127,2,0,64,0,231.803,0.137,0.089,231.803,1.25,23.736671,5.596951,build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram
+xc7v2000tflg1925-2,v2_dsp_nobram,4272,Slice,12077,258,15231,0,0,64,0,233.209,0.114,0.090,233.209,1.25,23.880597,5.590027,build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram
+xc7v2000tflg1925-2,v3_nodsp_bram,2590,Slice,6118,0,6772,6,0,0,0,200.763,0.210,0.094,200.763,10.00,2.569765,0.992187,build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram
+xc7v2000tflg1925-2,v4_nodsp_nobram,2463,Slice,6433,260,6641,0,0,0,0,203.625,0.088,0.084,203.625,10.00,2.606394,1.058219,build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram
+xc7vx485tffg1761-2,v1_dsp_bram,3885,Slice,11890,86,14871,2,0,64,0,208.899,0.193,0.091,208.899,1.25,21.391268,5.506118,build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram
+xc7vx485tffg1761-2,v2_dsp_nobram,4119,Slice,12049,258,14830,0,0,64,0,214.362,0.228,0.089,214.362,1.25,21.950697,5.329132,build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram
+xc7vx485tffg1761-2,v3_nodsp_bram,2497,Slice,6099,0,6772,6,0,0,0,185.908,0.149,0.103,185.908,10.00,2.379624,0.952993,build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram
+xc7vx485tffg1761-2,v4_nodsp_nobram,2550,Slice,6442,260,6641,0,0,0,0,196.078,0.131,0.083,196.078,10.00,2.509804,0.984237,build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram
+xck26-sfvc784-2LV-c,v1_dsp_bram,2163,CLB,12143,86,15187,2,0,64,0,273.973,0.158,0.042,273.973,1.25,28.054795,12.970316,build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram
+xck26-sfvc784-2LV-c,v2_dsp_nobram,2260,CLB,12286,234,15304,0,0,64,0,286.451,0.145,0.067,286.451,1.25,29.332569,12.979013,build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram
+xck26-sfvc784-2LV-c,v3_nodsp_bram,1346,CLB,6097,0,6771,6,0,0,0,247.341,0.071,0.055,247.341,10.00,3.165966,2.352129,build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram
+xck26-sfvc784-2LV-c,v4_nodsp_nobram,1405,CLB,6434,260,6634,0,0,0,0,281.690,0.093,0.055,281.690,10.00,3.605634,2.566287,build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram
