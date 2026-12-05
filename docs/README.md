@@ -1,30 +1,30 @@
-# Native core and AXI4-Lite design documents
+# Mục lục tài liệu
 
-| Contract | Document |
+Thư mục `docs/` chứa đặc tả kiến trúc, kết quả benchmark và tài liệu tham khảo của `myCC20P1305`. Phần giới thiệu chung và các lệnh chạy nằm trong [README gốc](../README.md).
+
+## Kiến trúc
+
+| Tài liệu | Nội dung |
 |---|---|
-| Function, ports, timing, reset, requirements and verification | [Core specification](architecture/core_specification.md) |
-| Hierarchy, instance roles and port semantics | [RTL analysis](architecture/vlsit_rtl_analysis.md) |
-| Editable hierarchy and FSM flowcharts | [Figures](figures/README.md) |
-| Native external handshake and framing | [Word interface](interfaces/aead_stream.md) |
-| Session scheduling and data lifetimes | [AEAD](architecture/aead.md) |
-| Quarter rounds, mapping and block generation | [ChaCha20](architecture/chacha20.md) |
-| Paired authentication processing | [Poly1305](architecture/poly1305.md) |
-| Unsigned multiplication | [Radix-4 multiplier](architecture/multiplier.md) |
-| Canonical modular arithmetic | [Reducer](architecture/reducer.md) |
-| Cryptographic bibliography | [Eight saved papers](references.md) |
+| [core_specification.md](architecture/core_specification.md) | Chức năng, cổng, thời gian, reset và yêu cầu kiểm tra của lõi |
+| [chacha20.md](architecture/chacha20.md) | Quarter-round, round và lõi ChaCha20 |
+| [poly1305.md](architecture/poly1305.md) | Bộ nhân, bộ rút gọn và lõi Poly1305 |
+| [kv260_dma.md](architecture/kv260_dma.md) | Thiết kế KV260 với AXI DMA và host Linux UIO |
 
-These describe the maintained RTL, not a proposed architecture. The core has
-custom native handshakes; it is not itself an AXI peripheral. The AXI4-Lite
-wrapper has its own interface contract and normative interface references.
-See [DV](../dv/README.md) for simulation and fixture handling.
+## Benchmark
 
-## AXI4-Lite MMIO integration
+| Tài liệu | Nội dung |
+|---|---|
+| [benchmarks/README.md](benchmarks/README.md) | Phương pháp đo, 12 kết quả post-route, so sánh với Serrano et al. (2022), đo thật trên KV260, đường găng |
+| [benchmarks/results.csv](benchmarks/results.csv) | Dữ liệu thô của 12 lần chạy Vivado OOC |
 
-The AXI4-Lite integration includes [peripheral architecture](architecture/peripheral.md),
-[register contract](interfaces/aead_axi4l.md),
-[interface analysis](architecture/interface_analysis.md) and
-[integration references](interfaces/integration_references.md).
-These documents describe the AXI4-Lite MMIO implementation maintained on
-`main`. The alternative AXI4-Stream/DMA transport is developed separately on
-`axi4l-axi4s-dma`; consult that branch for its interface and integration guides.
-The core bibliography above remains the same eight PDFs.
+## Tham khảo
+
+[references.md](references.md) liệt kê năm tài liệu tham khảo (bài báo và RFC) lưu trong `references/`.
+
+## Kiểm tra và công cụ
+
+| Tài liệu | Nội dung |
+|---|---|
+| [dv/README.md](../dv/README.md) | Testbench, vector kiểm tra và cách chạy mô phỏng |
+| [script/README.md](../script/README.md) | Script mô phỏng 4 biến thể, chạy Vivado OOC và sinh vector |

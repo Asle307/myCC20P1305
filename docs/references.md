@@ -1,25 +1,13 @@
-# Cryptographic references
+# Tài liệu tham khảo
 
-These seven saved PDFs are the complete cryptographic reference collection on
-`main`. [SHA-256 checksums](reference-checksums.sha256) identify their exact
-contents. No other protocol paper is added to the core bibliography.
+Thư mục `docs/references/` lưu năm file PDF làm cơ sở cho thiết kế.
 
-| Document | Use |
+| Tài liệu | Nội dung dùng trong dự án |
 |---|---|
-| [A Hardware Perspective on the ChaCha Ciphers](<references/A Hardware Perspective on the ChaCha Ciphers.pdf>) | ChaCha hardware architecture context |
-| [ChaCha, a variant of Salsa20](<references/ChaCha, a variant of Salsa20.pdf>) | Original ChaCha cipher and quarter-round definition |
-| [ChaCha20–Poly1305 Authenticated Encryption with AdditionalData for Transport Layer Security 1.3](<references/ChaCha20–Poly1305 Authenticated Encryption with AdditionalData for Transport Layer Security 1.3.pdf>) | AEAD hardware and transport-layer integration context |
-| [High-Throughput Low-Area Hardware Design of Authenticated Encryption with Associated Data Cryptosystem that Uses ChaCha20 and Poly1305](<references/High-Throughput Low-Area Hardware Design of Authenticated Encryption with Associated Data Cryptosystem that Uses ChaCha20 and Poly1305.pdf>) | AEAD arithmetic architecture and FPGA/ASIC implementation context |
-| [RFC 8439 - ChaCha20 and Poly1305 for IETF Protocols](<references/RFC 8439 - ChaCha20 and Poly1305 for IETF Protocols.pdf>) | Normative ChaCha20/Poly1305/AEAD behavior, byte order and test vectors |
-| [Research on Hardware Primitives for Root-of-Trust in Secure Systems](<references/Research on Hardware Primitives for Root-of-Trust in Secure Systems.pdf>) | Hardware security primitives and integrated AEAD context |
-| [The Poly1305-AES message-authentication code](<references/The Poly1305-AES message-authentication code.pdf>) | Original MAC arithmetic; its AES key generation differs from RFC 8439 |
+| [RFC 8439 - ChaCha20 and Poly1305 for IETF Protocols](<references/RFC 8439 - ChaCha20 and Poly1305 for IETF Protocols.pdf>) | Định nghĩa chuẩn của ChaCha20, Poly1305 và AEAD, thứ tự byte và vector kiểm tra |
+| [A Hardware Perspective on the ChaCha Ciphers](<references/A Hardware Perspective on the ChaCha Ciphers.pdf>) | Kiến trúc phần cứng cho mã khối ChaCha |
+| [ChaCha20-Poly1305 Authenticated Encryption with AdditionalData for Transport Layer Security 1.3](<references/ChaCha20–Poly1305 Authenticated Encryption with AdditionalData for Transport Layer Security 1.3.pdf>) | Serrano et al. (2022): AEAD phần cứng cho TLS 1.3, nguồn của số liệu đối chiếu 948 Mbps, 3,034 Slice trên XC7VX485T |
+| [High-Throughput Low-Area Hardware Design of Authenticated Encryption with Associated Data Cryptosystem that Uses ChaCha20 and Poly1305](<references/High-Throughput Low-Area Hardware Design of Authenticated Encryption with Associated Data Cryptosystem that Uses ChaCha20 and Poly1305.pdf>) | Kanda và Ryoo (2019): thiết kế AEAD ChaCha20-Poly1305 thông lượng cao, diện tích nhỏ |
+| [Research on Hardware Primitives for Root-of-Trust in Secure Systems](<references/Research on Hardware Primitives for Root-of-Trust in Secure Systems.pdf>) | Luận án tiến sĩ của Serrano (2023) về các khối phần cứng bảo mật cho root-of-trust, gồm AEAD |
 
-Use each document's own device, workload and implementation flow when reading
-its performance numbers. Standalone cipher, native AEAD and software-driven
-peripheral rates are different measurement boundaries. Published results do
-not establish this RTL's resource use or Fmax; those require fresh reports.
-
-The AXI4-Lite lab and AMD/Xilinx interface manuals are cited separately in
-[integration references](interfaces/integration_references.md). The
-`axi4l-axi4s-dma` development branch keeps the same cryptographic collection
-and maintains its own interface references.
+Các bài báo đo trên thiết bị, cấu hình tải và quy trình triển khai khác nhau; bảng đối chiếu với Serrano et al. (2022) trên XC7VX485T và số liệu của `myCC20P1305` nằm trong [benchmarks/README.md](benchmarks/README.md).
