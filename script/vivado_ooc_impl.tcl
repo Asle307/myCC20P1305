@@ -1,4 +1,4 @@
-# Non-project out-of-context synthesis and implementation for one DMA variant.
+# Non-project, out-of-context implementation for the native KV260 variants.
 
 set_param general.maxThreads 4
 
@@ -7,39 +7,35 @@ if {$argc != 5} {
 }
 
 lassign $argv top part period variant out_dir
+if {$part ne "xck26-sfvc784-2LV-c"} {
+    error "unsupported part: $part"
+}
+switch -- $variant {
+    dsp   { set expected_top aead_top_dsp;   set extra_synth_args [list -max_bram 0 -max_uram 0] }
+    nodsp { set expected_top aead_top_nodsp; set extra_synth_args [list -max_dsp 0 -max_bram 0 -max_uram 0] }
+    default { error "unknown variant: $variant" }
+}
+if {$top ne $expected_top} {
+    error "$variant requires top $expected_top"
+}
 file mkdir $out_dir
 
 set rtl_files [list \
-    rtl/cc20_qr.v \
-    rtl/cc20_round.v \
-    rtl/aead_ks_fifo.v \
-    rtl/cc20_d4.v \
-    rtl/p1305_dsp_mac.v \
-    rtl/aead_engine_dsp.v \
-    rtl/cc20_2qr.v \
-    rtl/p1305_nodsp_heaps.v \
-    rtl/p1305_nodsp_tables.v \
-    rtl/p1305_nodsp.v \
-    rtl/aead_engine_nodsp.v \
-    rtl/aead_dma.v \
-    rtl/${top}.v]
+    rtl/chacha20/cc20_qr.v \
+    rtl/chacha20/cc20_round.v \
+    rtl/chacha20/cc20_d4.v \
+    rtl/chacha20/cc20_2qr.v \
+    rtl/poly1305/p1305_dsp_mac.v \
+    rtl/poly1305/p1305_nodsp_heaps.v \
+    rtl/poly1305/p1305_nodsp_tables.v \
+    rtl/poly1305/p1305_nodsp.v \
+    rtl/aead/aead_ks_fifo.v \
+    rtl/aead/aead_engine_dsp.v \
+    rtl/aead/aead_engine_nodsp.v \
+    rtl/top/aead_dma.v \
+    rtl/top/${top}.v]
 
 read_verilog $rtl_files
-
-set extra_synth_args [list]
-switch -- $variant {
-    v1_dsp_bram {}
-    v2_dsp_nobram { lappend extra_synth_args -max_bram 0 }
-    v3_nodsp_bram { lappend extra_synth_args -max_dsp 0 }
-    v4_nodsp_nobram {
-        lappend extra_synth_args -max_dsp 0
-        lappend extra_synth_args -max_bram 0
-    }
-    default { error "unknown variant: $variant" }
-}
-if {[string match "xck*" $part]} {
-    lappend extra_synth_args -max_uram 0
-}
 
 synth_design -top $top -part $part -mode out_of_context {*}$extra_synth_args
 create_clock -name i_clk -period $period [get_ports {i_clk}]
@@ -63,7 +59,7 @@ report_utilization -file [file join $out_dir utilization.rpt]
 report_utilization -hierarchical -file [file join $out_dir utilization_hier.rpt]
 report_timing_summary -delay_type min_max -report_unconstrained -max_paths 10 \
     -file [file join $out_dir timing_summary.rpt]
-report_timing -sort_by slack -max_paths 15 -input_pins -routable_nets \
+report_timing -delay_type max -sort_by slack -max_paths 15 -input_pins -routable_nets \
     -file [file join $out_dir timing_paths.rpt]
 
 set setup_path [lindex [get_timing_paths -setup -max_paths 1] 0]

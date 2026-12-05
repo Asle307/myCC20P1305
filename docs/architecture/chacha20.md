@@ -1,6 +1,6 @@
 # Kiến trúc khối ChaCha20
 
-Các mô-đun ChaCha20 trong `rtl/` thực hiện chuẩn [RFC 8439](../references.md) mục 2.3 và 2.4 (20 vòng, khóa 256 bit, bộ đếm 32 bit, nonce 96 bit). Hai khối cơ sở `cc20_qr.v` và `cc20_round.v` được dùng chung cho cả hai nhánh: `cc20_d4.v` kèm FIFO `aead_ks_fifo.v` trên các biến thể dùng DSP (`v1`, `v2`), và `cc20_2qr.v` trên các biến thể không dùng DSP (`v3`, `v4`).
+Các mô-đun ChaCha20 trong `rtl/chacha20/` thực hiện chuẩn [RFC 8439](../references.md) mục 2.3 và 2.4 (20 vòng, khóa 256 bit, bộ đếm 32 bit, nonce 96 bit). Khối cơ sở `cc20_qr.v` có tham số `STAGES` (2 hoặc 4 tầng ống) được dùng chung cho cả hai nhánh: `cc20_d4.v` kèm FIFO LUTRAM `rtl/aead/aead_ks_fifo.v` trên biến thể DSP (`aead_top_dsp`), và `cc20_2qr.v` trên biến thể không DSP (`aead_top_nodsp`).
 
 ## Trạng thái khởi tạo ChaCha20
 
@@ -17,43 +17,40 @@ Mỗi khối 64 byte trải qua 20 vòng (10 vòng kép gồm một vòng cột 
 
 ## Các khối cơ sở dùng chung
 
-### Khối quarter-round ống hai tầng (`cc20_qr.v`)
+### Khối quarter-round tham số hóa (`rtl/chacha20/cc20_qr.v`)
 
-`cc20_qr` thực hiện một phép quarter-round trên bốn từ 32 bit `(i_a, i_b, i_c, i_d)` và xuất `(o_a, o_b, o_c, o_d)` sau đúng 2 chu kỳ đồng hồ, nhận một bộ bốn mới ở mỗi chu kỳ. Thanh ghi trung gian `r_a..r_d` chia bốn bước ARX thành hai tầng ống cân bằng, mỗi tầng chỉ có hai phép cộng 32 bit nối tiếp xen kẽ XOR và xoay vòng cố định bằng nối dây ghép bit:
+`cc20_qr #(parameter STAGES = 2)` thực hiện một phép quarter-round trên bốn từ 32 bit `(i_a, i_b, i_c, i_d)`, chấp nhận một bộ bốn mới ở mỗi chu kỳ. Tham số `STAGES` chọn giữa hai cấu hình ống:
 
-Tầng 1 (chốt vào `r_a, r_b, r_c, r_d` tại cạnh lên `i_clk` khi `i_rst_n = 1`):
+- `STAGES = 2` (mặc định, dùng trong `cc20_2qr`): chia bốn bước ARX thành hai tầng ống (`r_a..r_d` rồi `o_a..o_d`), mỗi tầng thực hiện hai phép cộng 32 bit nối tiếp xen kẽ XOR và xoay vòng cố định (ROTL 16, 12 ở tầng 1; ROTL 8, 7 ở tầng 2). Độ trễ là 2 chu kỳ.
+- `STAGES = 4` (dùng trong `cc20_round` của `cc20_d4`): đặt thanh ghi sau từng bước ARX (`r1_*`, `r2_*`, `r3_*`, `o_*`), nên mỗi chu kỳ chỉ đi qua đúng một phép cộng 32 bit cộng một phép XOR và nối dây xoay vòng:
 
 ```verilog
+// Tầng 1: chốt r1_a..r1_d
 w_a1     = i_a + i_b;
 w_d1_xor = i_d ^ w_a1;
 w_d1     = {w_d1_xor[15:0], w_d1_xor[31:16]}; // ROTL 16
 
-w_c2     = i_c + w_d1;
-w_b2_xor = i_b ^ w_c2;
+// Tầng 2: chốt r2_a..r2_d
+w_c2     = r1_c + r1_d;
+w_b2_xor = r1_b ^ w_c2;
 w_b2     = {w_b2_xor[19:0], w_b2_xor[31:20]}; // ROTL 12
-```
 
-Sau tầng 1, `r_a <= w_a1`, `r_b <= w_b2`, `r_c <= w_c2`, `r_d <= w_d1`.
-
-Tầng 2 (chốt vào `o_a, o_b, o_c, o_d` tại cạnh lên kế tiếp khi `i_rst_n = 1`):
-
-```verilog
-w_a3     = r_a + r_b;
-w_d3_xor = r_d ^ w_a3;
+// Tầng 3: chốt r3_a..r3_d
+w_a3     = r2_a + r2_b;
+w_d3_xor = r2_d ^ w_a3;
 w_d3     = {w_d3_xor[23:0], w_d3_xor[31:24]}; // ROTL 8
 
-w_c4     = r_c + w_d3;
-w_b4_xor = r_b ^ w_c4;
+// Tầng 4: chốt o_a..o_d
+w_c4     = r3_c + r3_d;
+w_b4_xor = r3_b ^ w_c4;
 w_b4     = {w_b4_xor[24:0], w_b4_xor[31:25]}; // ROTL 7
 ```
 
-Sau tầng 2, `o_a <= w_a3`, `o_b <= w_b4`, `o_c <= w_c4`, `o_d <= w_d3`.
+Nhờ cắt đường cộng nối tiếp xuống một bộ cộng 32 bit mỗi tầng, `STAGES = 4` giúp nhánh `cc20_d4` đóng timing sạch ở 300 MHz trên `xck26-sfvc784-2LV-c`. Trong cả hai cấu hình, `i_rst_n` đóng vai trò tín hiệu cho phép cập nhật thanh ghi (`if (i_rst_n)`) để giảm tải cây reset cho dữ liệu; tính hợp lệ của dữ liệu được theo dõi ở tầng điều khiển phía trên.
 
-Trong `cc20_qr`, tín hiệu `i_rst_n` là tín hiệu cho phép cập nhật thanh ghi (`if (i_rst_n)`) nhằm giảm tải cây reset cho dữ liệu; tính hợp lệ của dữ liệu được theo dõi ở tầng điều khiển phía trên.
+### Khối một vòng đầy đủ (`rtl/chacha20/cc20_round.v`)
 
-### Khối một vòng đầy đủ (`cc20_round.v`)
-
-`cc20_round` ghép song song 4 bản sao `cc20_qr` để thực hiện trọn một vòng ChaCha20 trên trạng thái 512 bit `i_state`, chấp nhận một vòng độc lập mỗi chu kỳ và xuất `o_state` cùng `o_valid` sau 2 chu kỳ.
+`cc20_round` ghép song song 4 bản sao `cc20_qr #(.STAGES (4))` để thực hiện trọn một vòng ChaCha20 trên trạng thái 512 bit `i_state`, chấp nhận một vòng độc lập mỗi chu kỳ và xuất `o_state` cùng `o_valid` sau 4 chu kỳ.
 
 Cổng `i_diagonal` chọn ánh xạ 16 từ `w_st_in[0..15]` vào bốn hàng `{a, b, c, d}` của `u_qr[0..3]`:
 
@@ -64,63 +61,56 @@ Cổng `i_diagonal` chọn ánh xạ 16 từ `w_st_in[0..15]` vào bốn hàng `
 | QR 2 | `{2, 6, 10, 14}` | `{2, 7, 8, 13}` |
 | QR 3 | `{3, 7, 11, 15}` | `{3, 4, 9, 14}` |
 
-Hai thanh ghi dịch 2 bit `r_valid_p` và `r_diagonal_p` (reset đồng bộ về 0 khi `!i_rst_n`) dẫn song song tín hiệu hợp lệ và chế độ cột/chéo qua đúng hai tầng thanh ghi của `cc20_qr`. Ở đầu ra, bộ trộn ngược dựa vào `r_diagonal_p[1]` để trả 16 từ về đúng vị trí ma trận trạng thái 512 bit và xuất `o_valid = r_valid_p[1]`.
+Hai thanh ghi dịch 4 bit `r_valid_p` và `r_diagonal_p` (reset đồng bộ về 0 khi `!i_rst_n`) dẫn song song tín hiệu hợp lệ và chế độ cột/chéo qua đúng bốn tầng thanh ghi của `cc20_qr`. Ở đầu ra, bộ trộn ngược dựa vào `r_diagonal_p[3]` để trả 16 từ về đúng vị trí ma trận trạng thái 512 bit và xuất `o_valid = r_valid_p[3]`.
 
 ## Bộ sinh keystream 4 vòng nối tiếp (`cc20_d4.v` và `aead_ks_fifo.v`)
 
-Nhánh DSP (`aead_top_v1_dsp_bram` và `aead_top_v2_dsp_nobram`) cần thông lượng keystream đạt 4 beat 128 bit trong 5 chu kỳ (1.25 chu kỳ / 16 B) để khớp với tốc độ của mảng 64 DSP Poly1305. Nhiệm vụ này do `cc20_d4` kết hợp với `aead_ks_fifo` đảm nhiệm.
+Nhánh DSP (`aead_top_dsp`) cần thông lượng keystream đạt 4 beat 128 bit trong 5 chu kỳ (1.25 chu kỳ / 16 B) để khớp tốc độ của mảng 40 DSP Poly1305. Nhiệm vụ này do `rtl/chacha20/cc20_d4.v` kết hợp với `rtl/aead/aead_ks_fifo.v` đảm nhiệm.
 
-### Đường ống C-D-C-D và lịch 5 lượt không xung đột
+### Đường ống C-D-C-D độ sâu 16 và lịch 5 lượt không xung đột
 
-`cc20_d4` nối tiếp 4 bản sao `cc20_round` (`g = 0..3`, tổng cộng 16 `cc20_qr`) với chế độ cố định luân phiên cột, chéo, cột, chéo: `g = 0` (`i_diagonal = 0`), `g = 1` (`1`), `g = 2` (`0`), `g = 3` (`1`). Khi `i_diagonal` nối hằng, công cụ tổng hợp loại bỏ các bộ chọn đầu vào/ra của `cc20_round`.
+`cc20_d4` nối tiếp 4 bản sao `cc20_round` (`g = 0..3`, tổng cộng 16 `cc20_qr` với `STAGES=4`) với chế độ cố định luân phiên cột, chéo, cột, chéo: `g = 0` (`i_diagonal = 0`), `g = 1` (`1`), `g = 2` (`0`), `g = 3` (`1`). Khi `i_diagonal` nối hằng, công cụ tổng hợp loại bỏ các bộ chọn đầu vào/ra của `cc20_round`.
 
-Tổng độ sâu đường ống là 8 tầng thanh ghi (4 vòng x 2 chu kỳ/vòng), hoàn tất 4 vòng trong một lượt (pass). Để chạy đủ 20 vòng ChaCha20, mỗi bộ đếm đi qua đường ống đúng 5 lượt (`r_pass = 0..4`).
+Tổng độ sâu đường ống là `L = 16` tầng thanh ghi (4 vòng x 4 chu kỳ/vòng), hoàn tất 4 vòng trong một lượt (pass). Để chạy đủ 20 vòng ChaCha20, mỗi bộ đếm đi qua đường ống đúng 5 lượt (`r_pass = 0..4`).
 
 Bộ đếm pha `r_phase` quay vòng `0, 1, 2, 3, 4`. Các khối mới chỉ được phát ở khe `r_phase == 0` (`w_launch`). Khi không bị dừng ngược, lượt $j \in \{0, 1, 2, 3, 4\}$ của bộ đếm $b \in \{0, 1, \dots\}$ được nạp vào đầu đường ống tại chu kỳ:
 
-$$t = 5b + 8j$$
+$$t = 5b + 16j$$
 
-Một token nạp ở cạnh $t$ xuất hiện ở đầu ra `w_round[3]` sau cạnh $t + 7$ và được chọn qua bộ ghép `w_input = w_feedback ? w_round[3] : w_initial` để nạp lại cho lượt kế tiếp ngay tại cạnh $t + 8$, với `w_feedback = r_valid[7] && (r_pass[7] != 3'd4)`.
+Một token nạp ở cạnh $t$ xuất hiện ở đầu ra `w_round[3]` sau cạnh $t + 15$ và được chọn qua bộ ghép `w_input = w_feedback ? w_round[3] : w_initial` để nạp lại cho lượt kế tiếp ngay tại cạnh $t + 16$. Để giảm fanout cho bộ chọn 512 bit, thanh ghi `(* max_fanout = 16 *) reg r_fb_sel` tính sẵn điều kiện phản hồi từ tầng 14 (`r_fb_sel <= r_valid[14] && (r_pass[14] != 3'd4)`), nên `w_feedback = r_fb_sel`.
 
-| Lượt $j$ | Thời điểm nạp $t - 5b$ | Số dư $8j \bmod 5$ (`r_phase`) | Nguồn nạp `w_input` |
+| Lượt $j$ | Thời điểm nạp $t - 5b$ | Số dư $16j \bmod 5$ (`r_phase`) | Nguồn nạp `w_input` |
 |---:|---:|---:|---|
 | 0 | 0 | 0 | `w_initial` (khởi tạo counter mới `b`) |
-| 1 | 8 | 3 | `w_round[3]` (phản hồi lượt 0) |
-| 2 | 16 | 1 | `w_round[3]` (phản hồi lượt 1) |
-| 3 | 24 | 4 | `w_round[3]` (phản hồi lượt 2) |
-| 4 | 32 | 2 | `w_round[3]` (phản hồi lượt 3) |
+| 1 | 16 | 1 | `w_round[3]` (phản hồi lượt 0) |
+| 2 | 32 | 2 | `w_round[3]` (phản hồi lượt 1) |
+| 3 | 48 | 3 | `w_round[3]` (phản hồi lượt 2) |
+| 4 | 64 | 4 | `w_round[3]` (phản hồi lượt 3) |
 
-Năm giá trị $8j \bmod 5$ đôi một phân biệt (`0, 3, 1, 4, 2`), nên mọi token phản hồi của lượt `1..4` đều rơi vào khe `r_phase != 0` và không bao giờ tranh chấp với khe phát mới `r_phase == 0`. Các trạng thái trung gian 512 bit nằm luôn bên trong thanh ghi đường ống của bốn `cc20_round`, đi kèm siêu dữ liệu trễ 8 tầng (`r_valid[7:0]`, `r_pass[0:7]`, `r_token_counter[0:7]`). Khi FIFO đầy, mạch chỉ chặn lệnh phát mới `w_launch` ở khe `r_phase == 0`; các token đang chạy trong đường ống tiếp tục quay vòng bình thường mà không cần tín hiệu stall vào các tầng `cc20_qr`.
+Do $16 \equiv 1 \pmod 5$, năm giá trị $16j \bmod 5$ là `0, 1, 2, 3, 4`, đôi một phân biệt. Mọi token phản hồi của lượt `1..4` đều rơi vào khe `r_phase != 0` và không tranh chấp với khe phát mới `r_phase == 0`. Siêu dữ liệu trễ 16 tầng (`r_valid[15:0]`, `r_pass[0:15]`, `r_token_counter[0:15]`) chạy song song với bốn `cc20_round`. Khi FIFO đầy, mạch chỉ chặn lệnh phát mới `w_launch` ở khe `r_phase == 0`; các token đang chạy trong đường ống vẫn quay vòng bình thường mà không cần tín hiệu stall vào các tầng `cc20_qr`.
 
 ### Tách luồng OTK và định dạng 128 bit tuần tự
 
-Khi `i_start` lên 1, `cc20_d4` chốt khóa và nonce, tính số khối payload 64 byte cần sinh bằng phép cộng mở rộng 33 bit `r_payload_blocks <= ({1'b0, i_pl_len} + 33'd63) >> 6`, rồi bắt đầu phát từ `r_counter = 0`. Khi `r_valid[7] && (r_pass[7] == 4)` báo một khối đã xong 20 vòng (tại cạnh $5b + 40$ tính từ lúc khởi phát), đầu ra được rẽ làm hai nhánh theo `r_token_counter[7]`:
+Khi `i_start` lên 1, `cc20_d4` chốt khóa và nonce, tính số khối payload 64 byte cần sinh bằng phép cộng mở rộng 33 bit `r_payload_blocks <= ({1'b0, i_pl_len} + 33'd63) >> 6`, rồi bắt đầu phát từ `r_counter = 0`. Khi `r_valid[15] && (r_pass[15] == 3'd4)` báo một khối đã xong 20 vòng (tại cạnh $5b + 80$ tính từ lúc khởi phát), đầu ra được rẽ làm hai nhánh theo `r_token_counter[15]`:
 
-- Với `r_token_counter[7] == 0` (khóa một lần OTK cho Poly1305): 8 từ thấp của `w_round[3]` được cộng trực tiếp với 8 từ thấp của `w_initial` (chỉ gồm hằng và khóa, độc lập với `r_counter`) để ghi 256 bit vào `o_otk` (128 bit thấp cho `r`, 128 bit cao cho `s`) và phát xung `o_otk_valid` trong 1 chu kỳ. Counter 0 đi qua nhánh riêng này nên không giữ chỗ và không ghi vào FIFO (`o_reserve = w_launch && (r_counter != 0)`).
-- Với `r_token_counter[7] >= 1` (keystream cho payload): toàn bộ 512 bit của `w_round[3]` được chốt vào `r_result` cùng `r_result_counter <= r_token_counter[7]`, đồng thời bật `r_format <= 1` và đặt `r_quarter <= 0`. Trong 4 chu kỳ liên tiếp (`5b + 41..5b + 44`), bốn bộ cộng 32 bit tổ hợp cộng từng nhóm 4 từ liên tiếp của `r_result` với `w_result_initial` (dùng đúng `r_result_counter`) để xuất 4 beat 128 bit little-endian trên `o_ks_data` với `o_ks_write = r_format`. Việc định dạng 4 chu kỳ luôn hoàn tất trước khi khối kế tiếp ra khỏi đường ống 5 chu kỳ sau đó.
+- Với `r_token_counter[15] == 0` (khóa một lần OTK cho Poly1305): 8 từ thấp của `w_round[3]` cộng trực tiếp với 8 từ thấp của `w_initial` (chỉ gồm hằng và khóa, độc lập với `r_counter`) để ghi 256 bit vào `o_otk` (128 bit thấp cho `r`, 128 bit cao cho `s`) và phát xung `o_otk_valid` trong 1 chu kỳ. Counter 0 đi qua nhánh riêng này nên không giữ chỗ và không ghi vào FIFO (`o_reserve = w_launch && (r_counter != 0)`).
+- Với `r_token_counter[15] >= 1` (keystream cho payload): toàn bộ 512 bit của `w_round[3]` được chốt vào `r_result` cùng `r_result_counter <= r_token_counter[15]`, đồng thời bật `r_format <= 1` và đặt `r_quarter <= 0`. Trong 4 chu kỳ liên tiếp ($5b + 81..5b + 84$), bốn bộ cộng 32 bit tổ hợp cộng từng nhóm 4 từ liên tiếp của `r_result` với `w_result_initial` (dùng đúng `r_result_counter`) để xuất 4 beat 128 bit little-endian trên `o_ks_data` với `o_ks_write = r_format`. Việc định dạng 4 chu kỳ luôn hoàn tất trước khi khối kế tiếp ra khỏi đường ống 5 chu kỳ sau đó.
 
-Khi gói kết thúc hoặc phát hiện lỗi khung, `aead_engine_dsp` kéo `i_flush = 1` ở trạng thái nghỉ để xóa sạch `r_valid`, `r_active`, `r_format` và trạng thái của `cc20_round`, ngăn mọi keystream thừa của gói trước lọt sang gói sau.
+Khi gói kết thúc hoặc phát hiện lỗi khung, `aead_engine_dsp` kéo `i_flush = 1` ở trạng thái nghỉ để xóa sạch `r_valid`, `r_active`, `r_format`, `r_fb_sel` và trạng thái của `cc20_round`, ngăn keystream thừa của gói trước lọt sang gói sau.
 
-### Bộ đệm keystream giữ chỗ trước (`aead_ks_fifo.v`)
+### Bộ đệm keystream 128 ô LUTRAM (`rtl/aead/aead_ks_fifo.v`)
 
-`aead_ks_fifo` là hàng đợi sâu 64 ô, rộng 128 bit, chỉ lưu keystream cho payload (không chứa trạng thái xác thực hay dữ liệu khung). Hai bộ đếm 7 bit `r_occupied` (số beat đã ghi sẵn trong RAM) và `r_reserved` (số beat đã cấp credit cho các counter đang chạy trong `cc20_d4` nhưng chưa ghi xong) kiểm soát lưu lượng theo quy tắc:
+`aead_ks_fifo` là hàng đợi sâu 128 ô, rộng 128 bit, khai báo tường minh `(* ram_style = "distributed" *) reg [127:0] r_mem [0:127]` (0 BRAM) kèm thanh ghi đọc đầu ra `r_data`. Hai bộ đếm 8 bit `r_occupied` (số beat đã ghi sẵn trong LUTRAM) và `r_reserved` (số beat đã cấp credit cho các counter đang chạy trong `cc20_d4` nhưng chưa ghi xong) kiểm soát lưu lượng theo quy tắc:
 
-- Cấp credit 4 ô cho mỗi counter mới: `o_reserve_ready = ({1'b0, r_occupied} + {1'b0, r_reserved} <= 8'd60)`.
+- Cấp credit 4 ô cho mỗi counter mới: `o_reserve_ready = ({1'b0, r_occupied} + {1'b0, r_reserved} <= 9'd124)`.
 - Khi `w_reserve = i_reserve && o_reserve_ready` xảy ra (không có ghi cùng chu kỳ), `r_reserved` tăng 4. Khi có một beat ghi vào RAM (`w_write = i_write && (r_reserved != 0)`), `r_reserved` giảm 1 và `r_occupied` tăng 1. Nếu cả `w_reserve` và `w_write` xảy ra cùng chu kỳ, `r_reserved` tăng 3.
-- Tầng đọc đồng bộ có thanh ghi giữ đầu ra `r_data` và cờ `r_valid`: `w_read = (r_occupied != 0) && (!r_valid || i_ready)`. Mỗi lần đọc kéo một beat từ RAM ra thanh ghi đầu ra và giảm `r_occupied` đi 1 (giữ nguyên nếu có ghi đồng thời).
+- Tầng đọc đồng bộ có thanh ghi giữ đầu ra `r_data` và cờ `r_valid`: `w_read = (r_occupied != 0) && (!r_valid || i_ready)`. Mỗi lần đọc kéo một beat từ LUTRAM ra thanh ghi đầu ra và giảm `r_occupied` đi 1 (giữ nguyên nếu có ghi đồng thời).
 
-Độ sâu 64 ô cấp credit cho tối đa 16 counter. Vì độ trễ từ lúc phát một counter đến khi ghi xong 4 beat vào FIFO là 44 chu kỳ (khoảng 9 counter đang chạy trong đường ống), 64 ô cho phép `cc20_d4` phát liên tục 1 counter mỗi 5 chu kỳ và còn dư khoảng đệm khi phía tiêu thụ hoặc DMA tạm dừng.
+Độ sâu 128 ô cấp credit cho tối đa 32 counter. Do độ trễ từ lúc phát một counter đến khi ghi xong 4 beat vào FIFO là 84 chu kỳ (khoảng 17 counter đang bay trong đường ống `L=16`), 128 ô đủ để `cc20_d4` phát liên tục 1 counter mỗi 5 chu kỳ và còn dư khoảng đệm lớn khi phía tiêu thụ hoặc DMA tạm dừng.
 
-Tham số `USE_BRAM` chọn kiểu phần tử nhớ mà không làm thay đổi độ trễ hay giao thức bắt tay:
+## Bộ sinh keystream 2 QR xen kẽ 2 ngữ cảnh (`rtl/chacha20/cc20_2qr.v`)
 
-| Tham số `USE_BRAM` | Thuộc tính mảng `r_mem [0:63]` | Ánh xạ phần cứng |
-|---|---|---|
-| `USE_BRAM != 0` (`v1`) | `(* ram_style = "block" *)` | 2 khối `RAMB36` chế độ Simple Dual-Port (mỗi khối gánh 64 bit rộng, dùng 6 bit địa chỉ thấp) |
-| `USE_BRAM == 0` (`v2`) | `(* ram_style = "distributed" *)` | Bộ nhớ phân tán LUTRAM (0 BRAM) kèm thanh ghi đọc đầu ra 128 bit |
-
-## Bộ sinh keystream 2 QR xen kẽ 2 ngữ cảnh (`cc20_2qr.v`)
-
-Nhánh không dùng DSP (`aead_top_v3_nodsp_bram` và `aead_top_v4_nodsp_nobram`) chạy ở tốc độ 10.0 chu kỳ / 16 B theo tốc độ của `p1305_nodsp`, nên dùng 2 bản sao `cc20_qr` trong mô-đun `cc20_2qr` (gắn thuộc tính `(* use_dsp = "no" *)`) và không dùng `aead_ks_fifo`.
+Nhánh không dùng DSP (`aead_top_nodsp`) chạy ở tốc độ 10.0 chu kỳ / 16 B theo tốc độ của `p1305_nodsp`, nên dùng 2 bản sao `cc20_qr` (mặc định `STAGES = 2`) trong mô-đun `cc20_2qr` (gắn thuộc tính `(* use_dsp = "no" *)`) và không dùng `aead_ks_fifo`.
 
 ### Lịch 80 khe phát cho hai ngữ cảnh song song
 
@@ -151,7 +141,7 @@ Khi bước sang khe 0 của vòng kế tiếp (chu kỳ thứ 4), cả 16 từ 
 - Tại vòng 0 (`r_issue[6:2] == 0`), đầu vào `w_in_a..d` đọc trực tiếp từ hàm tổ hợp `f_initial(index, w_issue_count)`, không tốn chu kỳ nạp `r_work`.
 - Tại vòng 19 (`r_final_pipe[1] == 1`), khi kết quả từ 2 `cc20_qr` quay về, 8 bộ cộng 32 bit cộng ngay từng từ đầu ra với `f_initial(..., r_count_pipe[1])` và ghi thẳng vào khe kết quả `r_result[w_write_slot]` (với `w_write_slot = {r_pair_pipe[1], r_ctx_pipe[1]}`). Cờ `r_full[w_write_slot]` bật lên 1 ngay khi nửa sau của vòng 19 hoàn tất (`r_final_pipe[1] && r_half_pipe[1]`).
 
-Mảng đầu ra `(* ram_style = "registers" *) reg [511:0] r_result [0:3]` gồm 4 khe 512 bit (chứa tối đa 16 beat 128 bit bằng flip-flop) vận hành theo hai cặp ping-pong được chọn bởi `r_pair`: cặp 0 dùng khe `{0, 1}`, cặp 1 dùng khe `{2, 3}`. Khi kết thúc `r_issue == 79`, bộ điều khiển đảo `r_pair` và cộng 2 vào `r_counter`:
+Mảng đầu ra `(* ram_style = "registers" *) reg [511:0] r_result [0:3]` gồm 4 khe 512 bit (chứa tối đa 16 beat 128 bit bằng flip-flop) vận hành theo hai cặp ping-pong chọn bởi `r_pair`: cặp 0 dùng khe `{0, 1}`, cặp 1 dùng khe `{2, 3}`. Khi kết thúc `r_issue == 79`, bộ điều khiển đảo `r_pair` và cộng 2 vào `r_counter`:
 
 - Nếu cặp khe kế tiếp chưa trống cả hai ô (`r_full` chưa bằng `00`), lõi đặt `r_active <= 0` để tạm nghỉ và tự động bật lại ngay khi phía đọc giải phóng đủ cả hai ô của cặp đó.
 - Nếu `r_counter == 32'hFFFF_FFFE`, lõi bật `r_exhausted <= 1` và dừng phát để tránh tràn vòng bộ đếm 32 bit.

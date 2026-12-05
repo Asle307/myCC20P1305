@@ -1,68 +1,74 @@
-# myCC20P1305: ChaCha20-Poly1305 AEAD trên FPGA
+# myCC20P1305: ChaCha20-Poly1305 AEAD trên Kria KV260
 
-`myCC20P1305` là lõi mã hóa xác thực ChaCha20-Poly1305 theo RFC 8439, viết bằng Verilog-2001. Lõi nhận và trả dữ liệu qua AXI4-Stream 128-bit, còn khóa, nonce, độ dài AAD/payload và lệnh điều khiển đi qua thanh ghi CSR AXI4-Lite. Repository gồm bốn biến thể tổng hợp được (`v1` đến `v4`), khác nhau ở việc có dùng DSP48 và block RAM hay không. Mỗi biến thể có top riêng trong `rtl/` và được ép ràng buộc tài nguyên khi tổng hợp.
+`myCC20P1305` là lõi mã hóa xác thực ChaCha20-Poly1305 theo RFC 8439, viết bằng Verilog-2001 và tối ưu riêng cho Kria KV260 (`xck26-sfvc784-2LV-c`). Lõi nhận và xuất dữ liệu qua AXI4-Stream 128 bit, còn khóa, nonce, độ dài AAD/payload và thanh ghi điều khiển đi qua AXI4-Lite 32 bit. Dự án tập trung vào hai biến thể 0-BRAM (`aead_top_dsp` và `aead_top_nodsp`); hỗ trợ 7-Series và các biến thể dùng BRAM đã được loại bỏ để giữ mã nguồn gọn và tối ưu trực tiếp cho kiến trúc UltraScale+.
 
-Thiết kế đã được đo trên ba FPGA bằng Vivado 2025.2 (Out-of-Context, place and route) và chạy thật trên board Kria KV260 qua AXI DMA.
+Cả hai biến thể đều đã qua kiểm chứng mô phỏng ở cấp khối và cấp hệ thống, triển khai Out-of-Context (OOC) bằng Vivado 2025.2, tích hợp toàn SoC AXI-DMA ở 250 MHz và 300 MHz, và đo thực tế trên board Kria KV260.
 
-## Bốn biến thể
+## Hai biến thể 0-BRAM trên KV260
 
-Cả bốn biến thể dùng chung module `aead_dma` (CSR AXI4-Lite cộng hai luồng AXI4-Stream 128-bit) và khác nhau ở engine bên trong. Hai biến thể DSP dùng `aead_engine_dsp`, hai biến thể không DSP dùng `aead_engine_nodsp`.
+Hai biến thể dùng chung tầng điều khiển `aead_dma` (`rtl/top/aead_dma.v`) với tham số `USE_DSP` chọn lõi mật mã bên trong. Không có biến thể nào dùng BRAM hoặc URAM trong lõi AEAD.
 
-| Biến thể | Top RTL | ChaCha20 | Poly1305 | Chu kỳ / 16 B | DSP | RAMB36 |
+| Biến thể | Top RTL | ChaCha20 | Poly1305 | Chu kỳ / 16 B | DSP48E2 | BRAM |
 |---|---|---|---|---:|---:|---:|
-| `v1_dsp_bram` | `aead_top_v1_dsp_bram.v` | `cc20_d4`, 4 round song song (16 QR), FIFO keystream trong BRAM | `p1305_dsp_mac`, MAC nhân bằng DSP48 | 1.25 | 64 | 2 |
-| `v2_dsp_nobram` | `aead_top_v2_dsp_nobram.v` | `cc20_d4`, FIFO keystream trong LUTRAM | `p1305_dsp_mac`, MAC nhân bằng DSP48 | 1.25 | 64 | 0 |
-| `v3_nodsp_bram` | `aead_top_v3_nodsp_bram.v` | `cc20_2qr`, 2 QR | `p1305_nodsp`, bảng nhân trong BRAM | 10.00 | 0 | 6 |
-| `v4_nodsp_nobram` | `aead_top_v4_nodsp_nobram.v` | `cc20_2qr`, 2 QR | `p1305_nodsp`, không dùng BRAM | 10.00 | 0 | 0 |
-
-Số DSP và RAMB36 lấy từ báo cáo Vivado của bài đo ([kết quả](docs/benchmarks/README.md)). Chu kỳ trên mỗi khối 16 B là giá trị ở trạng thái ổn định.
+| `dsp` | `rtl/top/aead_top_dsp.v` | `cc20_d4` (16 `cc20_qr`, `STAGES=4`, độ sâu `L=16`) + `aead_ks_fifo` 128 ô LUTRAM | `p1305_dsp_mac` (mảng 5x8 radix `2^17` trên `DSP48E2`, 8 stripe `r^8`) | 1.25 | 40 | 0 |
+| `nodsp` | `rtl/top/aead_top_nodsp.v` | `cc20_2qr` (2 `cc20_qr`, `STAGES=2`, 2 ngữ cảnh) | `p1305_nodsp` (65 `RAM32M` + cây nén `LUT6_2`) | 10.00 | 0 | 0 |
 
 ## Kết quả chính
 
-Thông lượng ở bảng dưới tính trực tiếp từ xung nhịp đã đóng timing (WNS ≥ +0.050 ns, WHS ≥ 0.000 ns). Bảng đầy đủ 12 lần chạy, đường găng và so sánh với tài liệu tham khảo nằm trong [docs/benchmarks/README.md](docs/benchmarks/README.md).
+### Vivado OOC trên `xck26-sfvc784-2LV-c`
 
-| FPGA | Biến thể | Xung nhịp (MHz) | Thông lượng (Gbps) | Tài nguyên |
-|---|---|---:|---:|---|
-| XC7VX485T | `v1_dsp_bram` | 208.899 | 21.391268 | 3885 Slice, 64 DSP, 2 RAMB36 |
-| XC7VX485T | `v2_dsp_nobram` | 214.362 | 21.950697 | 4119 Slice, 64 DSP, 0 RAMB36 |
-| XC7VX485T | `v3_nodsp_bram` | 185.908 | 2.379624 | 2497 Slice, 0 DSP, 6 RAMB36 |
-| XC7VX485T | `v4_nodsp_nobram` | 196.078 | 2.509804 | 2550 Slice, 0 DSP, 0 RAMB36 |
-| XC7V2000T | `v2_dsp_nobram` | 233.209 | 23.880597 | 4272 Slice, 64 DSP, 0 RAMB36 |
-| XCK26 (OOC) | `v2_dsp_nobram` | 286.451 | 29.332569 | 2260 CLB, 64 DSP, 0 RAMB36 |
-| XCK26 (OOC) | `v4_nodsp_nobram` | 281.690 | 3.605634 | 1405 CLB, 0 DSP, 0 RAMB36 |
+Thông lượng ở bảng dưới tính trực tiếp từ xung nhịp đã đóng timing (WNS >= +0.050 ns, WHS >= 0.000 ns). Dữ liệu đầy đủ và đường găng nằm trong [docs/benchmarks/README.md](docs/benchmarks/README.md) và [docs/benchmarks/results.csv](docs/benchmarks/results.csv).
 
-Trên XC7VX485T, Serrano et al. (2022) báo cáo 948 Mbps, 3,034 Slice, 166 MHz (0.3125 Mbps/Slice). `v1_dsp_bram` đạt 22.5646 lần thông lượng và 17.6196 lần hiệu suất trên mỗi Slice so với con số đó. Bảng so sánh đủ bốn biến thể ở [docs/benchmarks/README.md](docs/benchmarks/README.md).
+| Biến thể | Xung nhịp (MHz) | Fmax ước lượng (MHz) | WNS (ns) | Thông lượng (Gbps) | Hiệu suất | Tài nguyên |
+|---|---:|---:|---:|---:|---|---|
+| `aead_top_dsp` | 300.030 | 317.965 | +0.188 | 30.723 | 0.768 Gbps/DSP, 13.180 Mbps/CLB | 2,331 CLB, 11,524 LUT, 382 LUTRAM, 16,252 FF, 40 DSP48E2, 0 BRAM |
+| `aead_top_nodsp` | 235.960 | 242.365 | +0.112 | 3.020 | 2.076 Mbps/CLB | 1,455 CLB, 6,382 LUT, 260 LUTRAM, 6,637 FF, 0 DSP, 0 BRAM |
 
-Trên Kria KV260 thật, biến thể `v2_dsp_nobram` chạy ở 200 MHz với payload 1,000,000 B đạt 20.231 Gbps (2,528.84 MB/s), bằng 98.8% trần lý thuyết của lõi (20.480 Gbps ở 1.25 chu kỳ/16 B). Các bài thử RFC 8439 (Enc, Dec, Tamper) đều PASS. Toàn SoC đóng timing ở 200 MHz với WNS = +0.932 ns, WHS = +0.010 ns, dùng 2,809 CLB (19.19%), 15,484 LUT (13.22%), 18,130 FF (7.74%), 64 DSP48E2 (5.13%), 17 BRAM Tile (11.81%) và 0 URAM. Chi tiết nằm ở [docs/benchmarks/README.md](docs/benchmarks/README.md) và [docs/architecture/kv260_dma.md](docs/architecture/kv260_dma.md).
+Với mảng 40 DSP48E2 mới, hiệu suất trên mỗi DSP của `aead_top_dsp` đạt 0.768 Gbps/DSP, tăng rõ rệt so với thiết kế 64 DSP trước đây (0.458 Gbps/DSP).
 
-## Chạy mô phỏng và đo
+### Toàn SoC và đo thật trên Kria KV260
 
-Các lệnh dưới đây chạy từ thư mục gốc của repository. Các script Python dùng môi trường `.venv` (xem [script/README.md](script/README.md)), các bước Vivado cần lệnh `vivado` có sẵn trong `PATH`.
+Block design [vivado/kv260_dma_bd.tcl](vivado/kv260_dma_bd.tcl) ghép trực tiếp `aead_top_dsp` với AXI DMA 128 bit qua hai cổng HP độc lập (`S_AXI_HP0_FPD` cho MM2S, `S_AXI_HP1_FPD` cho S2MM) và đóng timing ở cả hai mức xung nhịp nhờ ghi đè IOPLL của PS lên 1500 MHz:
+
+- Mức 250 MHz (4.000 ns): WNS = +0.137 ns, WHS = +0.010 ns, 2,760 CLB, 14,734 LUT, 20,828 FF, 40 DSP48E2, 17 BRAM hệ thống (0 BRAM trong lõi AEAD).
+- Mức 300 MHz (3.333 ns, BD 299.997 MHz): WNS = +0.036 ns, WHS = +0.010 ns, 2,710 CLB, 14,759 LUT, 20,842 FF, 40 DSP48E2, 17 BRAM hệ thống (0 BRAM trong lõi AEAD).
+
+Trên board Kria KV260 thật (`SMK-K26 Rev1/B/A`), `iopll` của Linux đang chạy ở 999,999,990 Hz, nên phép đo chạy an toàn ở `fclk0 = 249,999,998 Hz` (bộ chia 4; bộ chia 3 cho 333.3 MHz sẽ vượt giới hạn STA 300 MHz). Kết quả đo bằng [software/aead_dma.c](software/aead_dma.c) đạt từ 0.194 Gbps ở payload 64 B lên tới 25.213 Gbps (3,151.58 MB/s) ở payload 1,000,000 B, đạt 98.5% trần lý thuyết 25.600 Gbps ở 250 MHz. Kiểm tra chức năng RFC 8439 và round-trip (plaintext, AUTH, từ chối tamper) cho cả 8 kích thước từ 64 B đến 1 MB đều PASS với 0 lỗi kernel. Chi tiết nằm trong [docs/benchmarks/README.md](docs/benchmarks/README.md) và [docs/architecture/kv260_dma.md](docs/architecture/kv260_dma.md).
+
+## Chạy mô phỏng và triển khai
+
+Các lệnh dưới đây chạy từ thư mục gốc của repository. Script Python dùng môi trường `.venv` (xem [script/README.md](script/README.md)), các bước Vivado cần lệnh `vivado` trong `PATH`.
 
 ```sh
-# Mô phỏng và kiểm tra cả bốn biến thể
-.venv/bin/python3 script/run_sim_4variants.py --variant all
+# Chạy 3 unit testbench và toàn bộ 103 case DMA cho cả dsp và nodsp
+.venv/bin/python3 script/run_sim.py --variant all
 
-# 12 lần chạy Vivado OOC (3 FPGA x 4 biến thể)
-python3 script/run_vivado_12runs.py
+# Triển khai Vivado OOC cho cả 2 biến thể trên xck26-sfvc784-2LV-c
+.venv/bin/python3 script/run_vivado_kv260.py
 
-# Block design KV260 và bitstream
-vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl
+# Dựng block design KV260 và sinh bitstream (mặc định 250 MHz, tối đa 300 MHz)
+vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 250
+vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 300
 
 # Host Linux UIO trên KV260
 gcc -O2 -Wall -Wextra -o aead_dma software/aead_dma.c
 sudo ./aead_dma
 ```
 
-`--variant` nhận `v1`, `v2`, `v3`, `v4` hoặc `all`. Lệnh `sudo ./aead_dma` chạy kiểm tra chức năng RFC 8439 (Enc, Dec, Tamper). Để đo thông lượng, truyền thêm độ dài payload và số vòng lặp, ví dụ `sudo ./aead_dma 1000000 100`.
+`--variant` của `script/run_sim.py` nhận `dsp`, `nodsp` hoặc `all`. Lệnh `sudo ./aead_dma` chạy kiểm tra RFC 8439 (Enc, Dec, Tamper); để đo thông lượng, truyền thêm độ dài payload và số vòng lặp, ví dụ `sudo ./aead_dma 1000000 100`.
 
 ## Cấu trúc thư mục
 
+`rtl/` và `dv/` chia đối xứng thành 4 thư mục con theo từng tầng kiến trúc:
+
 | Đường dẫn | Nội dung |
 |---|---|
-| `rtl/` | Nguồn Verilog-2001: `cc20_*` (ChaCha20), `p1305_*` (Poly1305), `aead_engine_*`, `aead_dma.v` và bốn top `aead_top_v*` |
-| `dv/` | Testbench `tb_aead.v`, `tb_aead_dma.v`, vector và waveform ([dv/README.md](dv/README.md)) |
-| `script/` | Mô phỏng 4 biến thể, chạy Vivado OOC, sinh vector ([script/README.md](script/README.md)) |
+| `rtl/chacha20/` | `cc20_qr.v`, `cc20_round.v`, `cc20_d4.v`, `cc20_2qr.v` |
+| `rtl/poly1305/` | `p1305_dsp_mac.v`, `p1305_nodsp.v`, `p1305_nodsp_heaps.v`, `p1305_nodsp_tables.v` |
+| `rtl/aead/` | `aead_ks_fifo.v`, `aead_engine_dsp.v`, `aead_engine_nodsp.v` |
+| `rtl/top/` | `aead_dma.v`, `aead_top_dsp.v`, `aead_top_nodsp.v` |
+| `dv/` | `chacha20/tb_chacha20.v`, `poly1305/tb_poly1305.v`, `aead/tb_aead_engine.v`, `top/tb_aead_dma.v`, `common/xilinx_sim_prims.v` ([dv/README.md](dv/README.md)) |
+| `script/` | `run_sim.py`, `run_vivado_kv260.py`, `vivado_ooc_impl.tcl`, `aead.py`, `genvec.py`, `clean.py` ([script/README.md](script/README.md)) |
 | `software/` | Host Linux UIO `aead_dma.c` cho KV260 |
 | `vivado/` | Block design KV260 `kv260_dma_bd.tcl` và project sinh ra |
 | `docs/` | Đặc tả kiến trúc, benchmark và tài liệu tham khảo ([docs/README.md](docs/README.md)) |
@@ -70,8 +76,8 @@ sudo ./aead_dma
 ## Tài liệu
 
 - [docs/README.md](docs/README.md): mục lục tài liệu.
-- [docs/architecture/core_specification.md](docs/architecture/core_specification.md): đặc tả lõi, cổng, thời gian và yêu cầu kiểm tra.
-- [docs/architecture/chacha20.md](docs/architecture/chacha20.md) và [docs/architecture/poly1305.md](docs/architecture/poly1305.md): khối ChaCha20 và Poly1305.
-- [docs/architecture/kv260_dma.md](docs/architecture/kv260_dma.md): thiết kế KV260 với AXI DMA.
-- [docs/benchmarks/README.md](docs/benchmarks/README.md) và [docs/benchmarks/results.csv](docs/benchmarks/results.csv): kết quả Vivado và đo trên board.
-- [docs/references.md](docs/references.md): các bài báo và RFC dùng làm tham chiếu.
+- [docs/architecture/core_specification.md](docs/architecture/core_specification.md): đặc tả lõi, cổng, thanh ghi CSR, đóng khung và máy trạng thái.
+- [docs/architecture/chacha20.md](docs/architecture/chacha20.md) và [docs/architecture/poly1305.md](docs/architecture/poly1305.md): kiến trúc ChaCha20 và Poly1305 (40 DSP và 0 DSP).
+- [docs/architecture/kv260_dma.md](docs/architecture/kv260_dma.md): tích hợp toàn SoC KV260 với AXI DMA và driver Linux UIO.
+- [docs/benchmarks/README.md](docs/benchmarks/README.md) và [docs/benchmarks/results.csv](docs/benchmarks/results.csv): kết quả Vivado OOC, toàn SoC và đo thật trên board.
+- [docs/references.md](docs/references.md): các bài báo và RFC tham chiếu.

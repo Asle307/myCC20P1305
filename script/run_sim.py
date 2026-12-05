@@ -1,45 +1,21 @@
 #!/usr/bin/env python3
-"""Generate RFC 8439 DMA vectors and run the four implementation variants."""
+"""Generate DMA vectors and run unit plus 0-BRAM DSP/no-DSP simulations."""
 
 from __future__ import annotations
 
 import argparse
-import random
-import shutil
 import subprocess
-from dataclasses import dataclass
 from pathlib import Path
+import random
+from dataclasses import dataclass
 
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
 
+
 ROOT = Path(__file__).resolve().parent.parent
 VECTOR_DIR = ROOT / "dv" / "vectors" / "dma_suite"
 CASE_FILE = VECTOR_DIR / "dma_cases.txt"
-RTL_FILES = [
-    "rtl/cc20_qr.v",
-    "rtl/cc20_round.v",
-    "rtl/aead_ks_fifo.v",
-    "rtl/cc20_d4.v",
-    "rtl/p1305_dsp_mac.v",
-    "rtl/aead_engine_dsp.v",
-    "rtl/cc20_2qr.v",
-    "rtl/p1305_nodsp_heaps.v",
-    "rtl/p1305_nodsp_tables.v",
-    "rtl/p1305_nodsp.v",
-    "rtl/aead_engine_nodsp.v",
-    "rtl/aead_dma.v",
-    "dv/common/xilinx_sim_prims.v",
-    "dv/tb_aead_dma.v",
-]
-VARIANTS = {
-    "v1": (1, 1),
-    "v2": (1, 0),
-    "v3": (0, 1),
-    "v4": (0, 0),
-}
-
-
 @dataclass
 class Case:
     name: str
@@ -265,53 +241,76 @@ def generate_vectors() -> int:
     return len(cases)
 
 
-def run_variant(variant: str) -> tuple[bool, str]:
-    dsp, bram = VARIANTS[variant]
-    missing = [p for p in RTL_FILES if not (ROOT / p).is_file()]
-    if missing:
-        return False, "missing RTL: " + ", ".join(missing)
-    if shutil.which("iverilog") is None or shutil.which("vvp") is None:
-        return False, "iverilog/vvp not found"
-    sim_dir = VECTOR_DIR / "build"
-    sim_dir.mkdir(parents=True, exist_ok=True)
-    image = sim_dir / f"{variant}.vvp"
-    command = ["iverilog", "-g2001", "-Wall", "-s", "tb_aead_dma",
-               f"-Ptb_aead_dma.USE_DSP={dsp}", f"-Ptb_aead_dma.USE_BRAM={bram}",
-               "-o", str(image), *[str(ROOT / p) for p in RTL_FILES]]
+
+RTL_FILES = [
+    *sorted((ROOT / "rtl/chacha20").glob("*.v")),
+    *sorted((ROOT / "rtl/poly1305").glob("*.v")),
+    *sorted((ROOT / "rtl/aead").glob("*.v")),
+    *sorted((ROOT / "rtl/top").glob("*.v")),
+    ROOT / "dv/common/xilinx_sim_prims.v",
+]
+UNIT_TESTS = {
+    "tb_chacha20": ("dv/chacha20/tb_chacha20.v", "TB_CHACHA20_PASS"),
+    "tb_poly1305": ("dv/poly1305/tb_poly1305.v", "TB_POLY1305_PASS"),
+    "tb_aead_engine": ("dv/aead/tb_aead_engine.v", "TB_AEAD_ENGINE_PASS"),
+}
+
+
+def run_testbench(top: str, bench: Path, image: Path, marker: str,
+                  parameters: tuple[str, ...] = (), plusargs: tuple[str, ...] = ()) -> tuple[bool, str]:
+    command = ["iverilog", "-g2001", "-Wall", "-s", top, *parameters,
+               "-o", str(image), *map(str, RTL_FILES), str(bench)]
     compiled = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if compiled.returncode:
         return False, "compile failed:\n" + compiled.stdout.strip()
-    simulated = subprocess.run(["vvp", str(image), f"+CASE_FILE={CASE_FILE}"], cwd=ROOT,
-                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    output = simulated.stdout
-    if simulated.returncode or "ALL_TESTS_PASS" not in output:
-        return False, "simulation failed:\n" + output.strip()
-    return True, output.strip()
+    simulated = subprocess.run(["vvp", str(image), *plusargs], cwd=ROOT, text=True,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    return simulated.returncode == 0 and marker in simulated.stdout, simulated.stdout.strip()
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--variant", choices=("v1", "v2", "v3", "v4", "all"), default="all")
-    parser.add_argument("--gen-only", action="store_true", help="generate the manifest and stop")
+    parser.add_argument("--variant", choices=("dsp", "nodsp", "all"), default="all")
+    parser.add_argument("--skip-unit", action="store_true")
+    parser.add_argument("--gen-only", action="store_true")
     args = parser.parse_args()
-    count = generate_vectors()
-    if args.gen_only:
-        return 0
-    variants = list(VARIANTS) if args.variant == "all" else [args.variant]
-    results: dict[str, tuple[bool, str]] = {}
-    for variant in variants:
-        ok, detail = run_variant(variant)
-        results[variant] = (ok, detail)
-        if detail:
-            print(f"\n[{variant}] {detail}")
-    print("\nVariant summary")
-    print("variant  USE_DSP  USE_BRAM  result")
-    for variant in variants:
-        ok, _ = results[variant]
-        dsp, bram = VARIANTS[variant]
-        print(f"{variant:<8} {dsp:<8} {bram:<9} {'PASS' if ok else 'FAIL'}")
-    print(f"Cases: {count}")
-    return 0 if all(ok for ok, _ in results.values()) else 1
+    VECTOR_DIR.mkdir(parents=True, exist_ok=True)
+    build_dir = VECTOR_DIR / "build"
+    build_dir.mkdir(parents=True, exist_ok=True)
+    failed = False
+    try:
+        if not args.skip_unit:
+            for top, (bench_name, marker) in UNIT_TESTS.items():
+                image = build_dir / f"{top}.vvp"
+                ok, output = run_testbench(top, ROOT / bench_name, image, marker)
+                print(f"[{top}] {'PASS' if ok else 'FAIL'}")
+                if not ok:
+                    print(output)
+                    failed = True
+                image.unlink(missing_ok=True)
+        count = generate_vectors()
+        if args.gen_only:
+            return 1 if failed else 0
+        variants = ("dsp", "nodsp") if args.variant == "all" else (args.variant,)
+        for variant in variants:
+            dsp = 1 if variant == "dsp" else 0
+            image = build_dir / f"{variant}.vvp"
+            ok, output = run_testbench(
+                "tb_aead_dma", ROOT / "dv/top/tb_aead_dma.v", image, "ALL_TESTS_PASS",
+                (f"-Ptb_aead_dma.USE_DSP={dsp}",), (f"+CASE_FILE={CASE_FILE}",))
+            print(f"\n[{variant} USE_DSP={dsp} USE_BRAM=0] {'PASS' if ok else 'FAIL'}")
+            if not ok:
+                print(output)
+                failed = True
+            for line in output.splitlines():
+                if line.startswith("CASE ") and "cyc_per_16b=" in line:
+                    print(line)
+            print(f"Cases expected: {count}")
+            image.unlink(missing_ok=True)
+        return 1 if failed else 0
+    finally:
+        for image in build_dir.glob("*.vvp"):
+            image.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

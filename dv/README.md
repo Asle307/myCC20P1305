@@ -1,65 +1,49 @@
-# Kiểm chứng AEAD DMA
+# Kiểm chứng mô phỏng
 
-Thư mục này chứa testbench của module `rtl/aead_dma.v`, tức lõi ChaCha20-Poly1305 128-bit với cổng AXI4-Lite cho cấu hình và hai cổng AXI4-Stream cho dữ liệu. Một bộ 103 test case chạy trên cả bốn biến thể `USE_DSP`/`USE_BRAM`, tổng cộng 412 lần chạy, bằng `iverilog` và `vvp`. Script điều phối là `script/run_sim_4variants.py` (xem [script/README.md](../script/README.md)).
+Thư mục `dv/` chia thành 4 thư mục con đối xứng với `rtl/` (`chacha20/`, `poly1305/`, `aead/`, `top/`) cùng `common/` cho mô hình primitive Xilinx. Bộ kiểm chứng gồm 3 unit testbench cho từng tầng kiến trúc và một bộ 103 test case DMA chạy trên cả hai biến thể 0-BRAM (`dsp` và `nodsp`, tổng 206 lần chạy DMA) bằng `iverilog` và `vvp`. Script điều phối là `script/run_sim.py` (xem [script/README.md](../script/README.md)).
 
 ## Thành phần
 
 | File | Vai trò |
 |---|---|
-| `dv/tb_aead_dma.v` | Testbench `tb_aead_dma`, tham số `USE_DSP` và `USE_BRAM`, tạo DUT `aead_dma` ở tên `u_dut` |
-| `dv/common/xilinx_sim_prims.v` | Mô hình hành vi của hai primitive Xilinx `LUT6_2` và `RAM32M` dùng cho `rtl/p1305_nodsp_*.v` của các biến thể không DSP |
-| `dv/vectors/dma_suite/dma_cases.txt` | Manifest do `script/run_sim_4variants.py` sinh ra, được tạo lại ở mỗi lần chạy |
-| `dv/vectors/dma_suite/build/` | Ảnh `vvp` đã biên dịch (`v1.vvp` đến `v4.vvp`) |
+| `dv/chacha20/tb_chacha20.v` | Unit testbench kiểm tra `cc20_d4` và `cc20_2qr` theo vector RFC 8439 §2.8.2 (OTK counter 0 và khối counter 1), đánh dấu đạt `TB_CHACHA20_PASS` |
+| `dv/poly1305/tb_poly1305.v` | Unit testbench kiểm tra `p1305_dsp_mac` (40 DSP, gồm cả trường hợp biên `K8 = 2^128`) và `p1305_nodsp` (0 DSP, vector RFC 8439 §2.5.2), đánh dấu đạt `TB_POLY1305_PASS` |
+| `dv/aead/tb_aead_engine.v` | Unit testbench kiểm tra song song `aead_engine_dsp` và `aead_engine_nodsp` trên vector RFC 8439 §2.8.2, đánh dấu đạt `TB_AEAD_ENGINE_PASS` |
+| `dv/top/tb_aead_dma.v` | Testbench cấp hệ thống `tb_aead_dma`, tham số `USE_DSP` (`1` cho `dsp`, `0` cho `nodsp`), tạo DUT `aead_dma` ở tên `u_dut`, đánh dấu đạt `ALL_TESTS_PASS` |
+| `dv/common/xilinx_sim_prims.v` | Mô hình hành vi của hai primitive Xilinx `LUT6_2` và `RAM32M` dùng cho `rtl/poly1305/p1305_nodsp_*.v` |
+| `dv/vectors/dma_suite/dma_cases.txt` | Manifest 103 case do `script/run_sim.py` sinh lại ở mỗi lần chạy |
+| `dv/vectors/dma_suite/build/` | Thư mục tạm cho ảnh biên dịch `.vvp` (được dọn sau khi chạy xong) |
 
-Testbench lái cổng AXI4-Lite bằng các task `axi_write` và `axi_read` (địa chỉ 6 bit): nạp khóa, nonce, `AAD_LEN` và `PL_LEN`, rồi ghi CTRL với START và bit chế độ. Luồng vào và luồng ra là AXI4-Stream 128 bit có `tkeep` 16 bit và `tlast`. Bố cục thanh ghi CTRL, STAT, KEY và NONCE nằm trong [docs/architecture/kv260_dma.md](../docs/architecture/kv260_dma.md).
+Testbench `tb_aead_dma` lái cổng AXI4-Lite bằng các task `axi_write` và `axi_read` (địa chỉ 6 bit): nạp khóa, nonce, `AAD_LEN` và `PL_LEN`, rồi ghi CTRL với START và bit chế độ. Luồng vào và luồng ra là AXI4-Stream 128 bit có `tkeep` 16 bit và `tlast`. Bố cục thanh ghi CTRL, STAT, KEY và NONCE nằm trong [docs/architecture/core_specification.md](../docs/architecture/core_specification.md).
 
-Bốn biến thể:
+Hai biến thể kiểm chứng ở cấp `tb_aead_dma`:
 
-| Biến thể | `USE_DSP` | `USE_BRAM` | Top RTL tương ứng |
-|---|---:|---:|---|
-| `v1` | 1 | 1 | `aead_top_v1_dsp_bram` |
-| `v2` | 1 | 0 | `aead_top_v2_dsp_nobram` |
-| `v3` | 0 | 1 | `aead_top_v3_nodsp_bram` |
-| `v4` | 0 | 0 | `aead_top_v4_nodsp_nobram` |
-
-Testbench tạo DUT trực tiếp từ `aead_dma` với hai tham số trên, nên các file `aead_top_v*.v` không nằm trong danh sách biên dịch.
+| Biến thể | `USE_DSP` | Top RTL tương ứng |
+|---|---:|---|
+| `dsp` | 1 | `rtl/top/aead_top_dsp.v` |
+| `nodsp` | 0 | `rtl/top/aead_top_nodsp.v` |
 
 ## Chạy mô phỏng
 
 Từ thư mục gốc của repository, với `iverilog` và `vvp` có trong `PATH`:
 
 ```sh
-.venv/bin/python3 script/run_sim_4variants.py                 # sinh manifest, chạy v1 đến v4
-.venv/bin/python3 script/run_sim_4variants.py --variant v2    # chỉ một biến thể
-.venv/bin/python3 script/run_sim_4variants.py --gen-only      # chỉ sinh manifest
+.venv/bin/python3 script/run_sim.py                 # chạy 3 unit TB, sinh manifest, chạy dsp và nodsp
+.venv/bin/python3 script/run_sim.py --variant dsp   # chỉ chạy DMA cho biến thể dsp
+.venv/bin/python3 script/run_sim.py --skip-unit     # bỏ qua 3 unit TB, chỉ chạy DMA
+.venv/bin/python3 script/run_sim.py --gen-only      # chỉ chạy unit TB và sinh manifest
 ```
 
-Mỗi lần chạy sinh lại `dma_cases.txt` rồi biên dịch từng biến thể và chạy `vvp`. Cả bốn biến thể mất khoảng 1 phút 4 giây trên máy phát triển. Script in toàn bộ đầu ra của `vvp` cho từng biến thể, sau đó in bảng tổng kết:
+Một biến thể DMA đạt khi `vvp` thoát với mã 0 và đầu ra có chuỗi `ALL_TESTS_PASS`. Nếu có lỗi, testbench in `TESTS_FAILED: <n> errors across <m> cases` cùng các dòng `FAIL ...` mô tả beat hoặc kiểm tra bị hỏng. Script trả mã thoát 0 chỉ khi mọi unit testbench và biến thể được chọn đều đạt.
 
-```text
-Variant summary
-variant  USE_DSP  USE_BRAM  result
-v1       1        1         PASS
-v2       1        0         PASS
-v3       0        1         PASS
-v4       0        0         PASS
-Cases: 103
-```
-
-Một biến thể đạt khi `vvp` thoát với mã 0 và đầu ra có chuỗi `ALL_TESTS_PASS`; testbench in dòng `ALL_TESTS_PASS: 103 cases, USE_DSP=<d> USE_BRAM=<b>`. Nếu có lỗi, testbench in `TESTS_FAILED: <n> errors across <m> cases` cùng các dòng `FAIL ...` mô tả beat hoặc kiểm tra bị hỏng. Script trả mã thoát 0 chỉ khi cả bốn biến thể đạt.
-
-Để chạy tay một biến thể (ví dụ `v2`, `USE_DSP=1`, `USE_BRAM=0`):
+Để biên dịch và chạy tay `tb_aead_dma` cho biến thể `dsp` (`USE_DSP=1`):
 
 ```sh
-iverilog -g2001 -Wall -s tb_aead_dma \
-    -Ptb_aead_dma.USE_DSP=1 -Ptb_aead_dma.USE_BRAM=0 \
-    -o dv/vectors/dma_suite/build/v2.vvp \
-    rtl/cc20_qr.v rtl/cc20_round.v rtl/aead_ks_fifo.v rtl/cc20_d4.v \
-    rtl/p1305_dsp_mac.v rtl/aead_engine_dsp.v rtl/cc20_2qr.v \
-    rtl/p1305_nodsp_heaps.v rtl/p1305_nodsp_tables.v rtl/p1305_nodsp.v \
-    rtl/aead_engine_nodsp.v rtl/aead_dma.v \
-    dv/common/xilinx_sim_prims.v dv/tb_aead_dma.v
-vvp dv/vectors/dma_suite/build/v2.vvp +CASE_FILE=dv/vectors/dma_suite/dma_cases.txt
+iverilog -g2001 -Wall -s tb_aead_dma -Ptb_aead_dma.USE_DSP=1 \
+    -o dv/vectors/dma_suite/build/dsp.vvp \
+    rtl/chacha20/*.v rtl/poly1305/*.v rtl/aead/*.v rtl/top/*.v \
+    dv/common/xilinx_sim_prims.v dv/top/tb_aead_dma.v
+vvp dv/vectors/dma_suite/build/dsp.vvp +CASE_FILE=dv/vectors/dma_suite/dma_cases.txt
 ```
 
 Plusarg `+CASE_FILE` chọn manifest. Khi bỏ qua, testbench dùng `dv/vectors/dma_suite/dma_cases.txt` theo thư mục làm việc hiện tại, nên cần chạy từ thư mục gốc.
@@ -86,9 +70,9 @@ Khung luồng vào là AAD, payload (hoặc ciphertext khi giải mã), rồi th
 | 2 | Nặng: `m_axis_tready` chỉ lên 1 một chu kỳ trong 13 |
 | 3 | Không áp lực ngược, nhưng beat cuối của AAD và của payload (hoặc ciphertext) mang `tkeep` đúng số byte thật thay vì `0xFFFF` |
 
-## Danh mục 103 test case
+## Danh mục 103 test case DMA
 
-Mỗi case có hậu tố `_enc`, `_dec` hoặc `_bad_<aad|ct|tag>`. Case `_bad_*` giải mã dữ liệu bị đảo bit 0 của byte đầu tiên ở AAD, ciphertext hoặc thẻ, và mong đợi AUTH_OK = 0 trong khi vẫn so khớp plaintext tạm thời ở luồng ra.
+Mỗi case có hậu tố `_enc`, `_dec` hoặc `_bad_<aad|ct|tag>`. Case `_bad_*` giải mã dữ liệu bị đảo bit 0 của byte đầu tiên ở AAD, ciphertext hoặc thẻ, và mong đợi `AUTH_OK = 0` trong khi vẫn so khớp plaintext tạm thời ở luồng ra.
 
 | Nhóm | Số case | Nội dung |
 |---|---:|---|
@@ -102,22 +86,22 @@ Mỗi case có hậu tố `_enc`, `_dec` hoặc `_bad_<aad|ct|tag>`. Case `_bad_
 | `throughput_p<P>` | 8 | Payload 4096 và 16384 B với AAD 16 B: mã hóa, giải mã, sai ciphertext và sai thẻ |
 | `session_<i>` | 10 | 5 phiên liên tiếp (payload 0, 1, 16, 129, 257 B, AAD `i + 1` B), mỗi phiên đổi khóa và nonce, mã hóa và giải mã. `SOFT_RST` được ghi trước phiên 1 đến 4 (8 case), phiên 0 không reset |
 
-Tổng cộng 103 case: 45 case mã hóa (AUTH_OK mong đợi 0), 45 case giải mã hợp lệ (AUTH_OK = 1) và 13 case `_bad_*` (AUTH_OK = 0). Mỗi biến thể chạy đủ 103 case nên cả bộ có 412 lần chạy.
+Tổng cộng 103 case: 45 case mã hóa (`AUTH_OK` mong đợi 0), 45 case giải mã hợp lệ (`AUTH_OK = 1`) và 13 case `_bad_*` (`AUTH_OK = 0`). Chạy trên cả hai biến thể `dsp` và `nodsp` cho 206 lần chạy DMA.
 
-## Các kiểm tra trong testbench
+## Các kiểm tra trong `tb_aead_dma`
 
 Ngoài việc so từng beat ra (`tdata`, `tkeep`, `tlast`) với giá trị mong đợi, mỗi case kiểm tra:
 
-- Phản hồi AXI4-Lite: `BRESP` và `RRESP` phải là `2'b00`, mỗi giao dịch có timeout 100 chu kỳ. Testbench ghi W trước AW khi bit 2 của địa chỉ bằng 1, và AW trước W trong trường hợp còn lại, nên cả hai thứ tự đều được dùng.
-- Trước START, STAT.BUSY phải bằng 0. Sau START, BUSY phải lên 1 và các cờ DONE, AUTH_OK, ERR_FRAME phải đã bị xóa.
+- Phản hồi AXI4-Lite: `BRESP` và `RRESP` phải là `2'b00`, mỗi giao dịch có timeout 100 chu kỳ. Testbench ghi W trước AW khi bit 2 của địa chỉ bằng 1, và AW trước W trong trường hợp còn lại, nên cả hai thứ tự đều được kiểm tra.
+- Trước START, `STAT.BUSY` phải bằng 0. Sau START, `BUSY` phải lên 1 và các cờ `DONE`, `AUTH_OK`, `ERR_FRAME` phải đã bị xóa.
 - Khi `m_axis_tvalid` bật mà `m_axis_tready` thấp, `tvalid`, `tdata`, `tkeep` và `tlast` phải giữ nguyên ở chu kỳ sau.
 - Không có beat ra thừa trong lúc truyền và 8 chu kỳ sau beat cuối.
-- Khi xong, STAT phải đúng: BUSY = 0, DONE = 1, AUTH_OK và ERR_FRAME bằng giá trị mong đợi trong manifest (ERR_FRAME mong đợi luôn bằng 0 ở bộ này).
+- Khi xong, STAT phải đúng: `BUSY = 0`, `DONE = 1`, `AUTH_OK` và `ERR_FRAME` bằng giá trị mong đợi trong manifest (`ERR_FRAME` mong đợi luôn bằng 0 ở bộ này).
 - Watchdog 200,000 chu kỳ cho luồng của mỗi case, polling STAT tối đa 2000 lần, và watchdog toàn cục 50,000,000 chu kỳ.
 
-Với case có `do_soft_rst`, testbench ghi `0x4` (SOFT_RST) vào CTRL và đợi 3 chu kỳ trước khi cấu hình phiên mới.
+Với case có `do_soft_rst`, testbench ghi `0x4` (`SOFT_RST`) vào CTRL và đợi 3 chu kỳ trước khi cấu hình phiên mới.
 
-## Số chu kỳ
+## Đo tốc độ chu kỳ
 
 Testbench in một dòng cho mỗi case:
 
@@ -125,17 +109,6 @@ Testbench in một dòng cho mỗi case:
 CASE <tên> total_cycles=<n> stream_cycles=<n> cyc_per_16b=<x> auth_ok=<0|1> err_frame=<0|1> errors=<n>
 ```
 
-`stream_cycles` đếm từ beat đầu tiên được chấp nhận (vào hoặc ra) đến beat ra cuối cùng, tính cả hai đầu. `total_cycles` đếm từ lúc STAT.BUSY lên 1 đến khi đọc được STAT.DONE, gồm 8 chu kỳ kiểm tra beat thừa và thời gian polling. `cyc_per_16b` bằng `total_cycles` chia số khối 16 byte của payload, nên bao cả độ trễ khởi động và cao hơn ở message ngắn.
+`stream_cycles` đếm từ beat đầu tiên được chấp nhận (vào hoặc ra) đến beat ra cuối cùng, tính cả hai đầu. `total_cycles` đếm từ lúc `STAT.BUSY` lên 1 đến khi đọc được `STAT.DONE`, gồm 8 chu kỳ kiểm tra beat thừa và thời gian polling. `cyc_per_16b` bằng `total_cycles` chia số khối 16 byte của payload, nên bao gồm cả độ trễ khởi động và cao hơn ở message ngắn.
 
-Tốc độ ở trạng thái ổn định lấy từ hiệu `stream_cycles` giữa hai case `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte):
-
-| Biến thể | Mã hóa, 4096 B | Mã hóa, 16384 B | Hiệu chia 768 | Giải mã, 4096 B | Giải mã, 16384 B | Hiệu chia 768 |
-|---|---:|---:|---:|---:|---:|---:|
-| `v1`, `v2` | 359 | 1319 | 1.25 | 322 | 1282 | 1.25 |
-| `v3`, `v4` | 2588 | 10268 | 10.0 | 2562 | 10242 | 10.0 |
-
-Các số trong bảng là `stream_cycles`. Vậy `v1` và `v2` đạt 1.25 chu kỳ cho mỗi 16 byte, còn `v3` và `v4` đạt 10.0 chu kỳ cho mỗi 16 byte, trùng với con số dùng trong [docs/benchmarks/README.md](../docs/benchmarks/README.md). Giá trị `cyc_per_16b` của case mã hóa 16384 B, gồm cả độ trễ khởi động, là 1.459 (`v1`, `v2`), 10.356 (`v3`) và 10.137 (`v4`).
-
-## Testbench lõi gốc
-
-`dv/tb_aead.v` kiểm tra mô-đun `aead_cc20_p1305` (xung nhịp 5 ns) với các thư mục case dưới `dv/vectors/suite/` (liệt kê trong `suite_cases.txt`), in `PASS (...)` hoặc `FAIL ...` cho từng case. Testbench dùng các thành phần trong `dv/common/` và preset sóng `dv/waves/tb_aead.wcfg` do `dv/waves/gui.tcl` chọn; `script/aead.py` ghi case mẫu `cli_case_enc` hoặc `cli_case_dec` vào `dv/vectors/suite/` để chạy trong dự án Vivado GUI `vivado/core/core.xpr`.
+Hiệu `stream_cycles` giữa `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte) xác nhận tốc độ ổn định của hai biến thể: `1.25` chu kỳ / 16 B cho `dsp` và `10.0` chu kỳ / 16 B cho `nodsp`, khớp với công thức tính thông lượng trong [docs/benchmarks/README.md](../docs/benchmarks/README.md).

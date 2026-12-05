@@ -1,106 +1,83 @@
-# Benchmark Vivado OOC place and route
+# Benchmark trên Kria KV260 (`xck26-sfvc784-2LV-c`)
 
-Bốn biến thể `aead_top_v1_dsp_bram`, `aead_top_v2_dsp_nobram`, `aead_top_v3_nodsp_bram` và `aead_top_v4_nodsp_nobram` được triển khai Out-of-Context (OOC) trên ba FPGA, kèm phép đo trên board Kria KV260. Dữ liệu thô của 12 lần chạy OOC nằm trong [results.csv](results.csv).
+Tài liệu này tổng hợp kết quả triển khai Out-of-Context (OOC) của hai biến thể 0-BRAM (`aead_top_dsp` và `aead_top_nodsp`), kết quả toàn SoC ở 250 MHz và 300 MHz, cùng phép đo trên board Kria KV260 thật. Dữ liệu thô của hai lần chạy OOC nằm trong [results.csv](results.csv).
 
-## Phương pháp
+## Phương pháp đo OOC
 
-Mỗi lần chạy dùng Vivado 2025.2 ở chế độ non-project: `synth_design -mode out_of_context`, rồi `opt_design`, `place_design`, `phys_opt_design` và `route_design`, do [script/vivado_ooc_impl.tcl](../../script/vivado_ooc_impl.tcl) thực hiện. [script/run_vivado_12runs.py](../../script/run_vivado_12runs.py) điều phối 12 lần chạy (3 FPGA x 4 biến thể), mỗi lần tối đa 3 lượt, và điều chỉnh chu kỳ xung nhịp giữa các lượt dựa trên WNS của lượt trước. Chu kỳ bắt đầu là 4.000 ns cho XC7V2000T và XC7VX485T, 3.333 ns cho XCK26.
+Mỗi biến thể được triển khai bằng Vivado 2025.2 ở chế độ non-project qua [script/vivado_ooc_impl.tcl](../../script/vivado_ooc_impl.tcl): `synth_design -mode out_of_context`, tiếp theo là `opt_design`, `place_design`, `phys_opt_design` và `route_design`. Script [script/run_vivado_kv260.py](../../script/run_vivado_kv260.py) điều phối quá trình chạy trên `xck26-sfvc784-2LV-c` với chu kỳ khởi đầu 3.333 ns (300.030 MHz) và kiểm tra đồng thời điều kiện đóng timing lẫn ràng buộc tài nguyên:
 
-Một lần chạy được coi là đã đóng khi thỏa đồng thời:
+- Sau route phải đạt `WNS >= +0.050 ns` và `WHS >= 0.000 ns`.
+- Biến thể `dsp` phải đạt đúng `40 DSP48E2`, `0 RAMB36`, `0 RAMB18`, `0 URAM` (cờ `-max_bram 0 -max_uram 0`) và đóng ở mức từ 300 MHz trở lên.
+- Biến thể `nodsp` phải đạt đúng `0 DSP`, `0 RAMB36`, `0 RAMB18`, `0 URAM` (cờ `-max_dsp 0 -max_bram 0 -max_uram 0`).
 
-- WNS ≥ +0.050 ns và WHS ≥ 0.000 ns sau route.
-- Ràng buộc tài nguyên đúng như yêu cầu của biến thể: `-max_dsp 0` cho `v3` và `v4`, `-max_bram 0` cho `v2` và `v4`, `-max_uram 0` cho cả bốn.
+Thông lượng tính trực tiếp từ xung nhịp đã đóng (`Target_MHz`):
 
-Xung nhịp đạt được (cột Target MHz) là xung nhịp của lượt đã đóng, và thông lượng tính từ xung nhịp này:
+`Gbps = 128 bit x Target_MHz / (Chu kỳ / 16 B) / 1000`
 
-`Gbps = 128 bit x Target MHz / (Chu kỳ / 16 B) / 1000`
+Giá trị `Fmax_est = 1000 / (chu kỳ - WNS)` lấy từ `summary.json` của từng lần chạy chỉ dùng để tham khảo biên độ còn dư.
 
-Giá trị Fmax ước lượng `1000 / (chu kỳ - WNS)` chỉ lưu trong `summary.json` của từng lần chạy để tham khảo khi phân tích, còn cột `Gbps` ở bảng dưới tính trực tiếp từ `Target MHz`. Với 7-series, đơn vị diện tích là Slice. Với Kria XCK26 (UltraScale+), đơn vị là CLB, kèm theo số LUT, FF, DSP và BRAM.
+## Kết quả post-route OOC
 
-## Kết quả post-route của 12 lần chạy
+| Biến thể | Top RTL | CLB | LUT | LUTRAM | FF | RAMB36 | RAMB18 | DSP48E2 | URAM | Target MHz | WNS ns | WHS ns | Fmax ước lượng (MHz) | Chu kỳ / 16 B | Thông lượng (Gbps) | Mbps / CLB | Báo cáo |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| `dsp` | `aead_top_dsp` | 2,331 | 11,524 | 382 | 16,252 | 0 | 0 | 40 | 0 | 300.030 | +0.188 | +0.064 | 317.965 | 1.25 | 30.723 | 13.180 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/metrics.txt) |
+| `nodsp` | `aead_top_nodsp` | 1,455 | 6,382 | 260 | 6,637 | 0 | 0 | 0 | 0 | 235.960 | +0.112 | +0.043 | 242.365 | 10.00 | 3.020 | 2.076 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/metrics.txt) |
 
-| FPGA | Biến thể | Slice / CLB | LUT | LUTRAM | FF | RAMB36 | RAMB18 | DSP | URAM | Target MHz | WNS ns | WHS ns | Chu kỳ / 16 B | Gbps | Mbps / đơn vị | Báo cáo |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| xc7v2000tflg1925-2 | v1_dsp_bram | 4241 | 11897 | 86 | 15127 | 2 | 0 | 64 | 0 | 231.803 | 0.137 | 0.089 | 1.25 | 23.736671 | 5.596951 | [utilization](../../build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram/attempt_03_T4.314ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram/attempt_03_T4.314ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram/attempt_03_T4.314ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram/attempt_03_T4.314ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram/attempt_03_T4.314ns/metrics.txt) |
-| xc7v2000tflg1925-2 | v2_dsp_nobram | 4272 | 12077 | 258 | 15231 | 0 | 0 | 64 | 0 | 233.209 | 0.114 | 0.090 | 1.25 | 23.880597 | 5.590027 | [utilization](../../build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram/attempt_03_T4.288ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram/attempt_03_T4.288ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram/attempt_03_T4.288ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram/attempt_03_T4.288ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram/attempt_03_T4.288ns/metrics.txt) |
-| xc7v2000tflg1925-2 | v3_nodsp_bram | 2590 | 6118 | 0 | 6772 | 6 | 0 | 0 | 0 | 200.763 | 0.210 | 0.094 | 10.00 | 2.569765 | 0.992187 | [utilization](../../build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram/attempt_03_T4.981ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram/attempt_03_T4.981ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram/attempt_03_T4.981ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram/attempt_03_T4.981ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram/attempt_03_T4.981ns/metrics.txt) |
-| xc7v2000tflg1925-2 | v4_nodsp_nobram | 2463 | 6433 | 260 | 6641 | 0 | 0 | 0 | 0 | 203.625 | 0.088 | 0.084 | 10.00 | 2.606394 | 1.058219 | [utilization](../../build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram/attempt_02_T4.911ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram/attempt_02_T4.911ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram/attempt_02_T4.911ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram/attempt_02_T4.911ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram/attempt_02_T4.911ns/metrics.txt) |
-| xc7vx485tffg1761-2 | v1_dsp_bram | 3885 | 11890 | 86 | 14871 | 2 | 0 | 64 | 0 | 208.899 | 0.193 | 0.091 | 1.25 | 21.391268 | 5.506118 | [utilization](../../build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram/attempt_02_T4.787ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram/attempt_02_T4.787ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram/attempt_02_T4.787ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram/attempt_02_T4.787ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram/attempt_02_T4.787ns/metrics.txt) |
-| xc7vx485tffg1761-2 | v2_dsp_nobram | 4119 | 12049 | 258 | 14830 | 0 | 0 | 64 | 0 | 214.362 | 0.228 | 0.089 | 1.25 | 21.950697 | 5.329132 | [utilization](../../build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram/attempt_02_T4.665ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram/attempt_02_T4.665ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram/attempt_02_T4.665ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram/attempt_02_T4.665ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram/attempt_02_T4.665ns/metrics.txt) |
-| xc7vx485tffg1761-2 | v3_nodsp_bram | 2497 | 6099 | 0 | 6772 | 6 | 0 | 0 | 0 | 185.908 | 0.149 | 0.103 | 10.00 | 2.379624 | 0.952993 | [utilization](../../build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram/attempt_03_T5.379ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram/attempt_03_T5.379ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram/attempt_03_T5.379ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram/attempt_03_T5.379ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram/attempt_03_T5.379ns/metrics.txt) |
-| xc7vx485tffg1761-2 | v4_nodsp_nobram | 2550 | 6442 | 260 | 6641 | 0 | 0 | 0 | 0 | 196.078 | 0.131 | 0.083 | 10.00 | 2.509804 | 0.984237 | [utilization](../../build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram/attempt_01_T5.100ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram/attempt_01_T5.100ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram/attempt_01_T5.100ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram/attempt_01_T5.100ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram/attempt_01_T5.100ns/metrics.txt) |
-| xck26-sfvc784-2LV-c | v1_dsp_bram | 2163 | 12143 | 86 | 15187 | 2 | 0 | 64 | 0 | 273.973 | 0.158 | 0.042 | 1.25 | 28.054795 | 12.970316 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram/attempt_01_T3.650ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram/attempt_01_T3.650ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram/attempt_01_T3.650ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram/attempt_01_T3.650ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram/attempt_01_T3.650ns/metrics.txt) |
-| xck26-sfvc784-2LV-c | v2_dsp_nobram | 2260 | 12286 | 234 | 15304 | 0 | 0 | 64 | 0 | 286.451 | 0.145 | 0.067 | 1.25 | 29.332569 | 12.979013 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram/attempt_02_T3.491ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram/attempt_02_T3.491ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram/attempt_02_T3.491ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram/attempt_02_T3.491ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram/attempt_02_T3.491ns/metrics.txt) |
-| xck26-sfvc784-2LV-c | v3_nodsp_bram | 1346 | 6097 | 0 | 6771 | 6 | 0 | 0 | 0 | 247.341 | 0.071 | 0.055 | 10.00 | 3.165966 | 2.352129 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram/attempt_03_T4.043ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram/attempt_03_T4.043ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram/attempt_03_T4.043ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram/attempt_03_T4.043ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram/attempt_03_T4.043ns/metrics.txt) |
-| xck26-sfvc784-2LV-c | v4_nodsp_nobram | 1405 | 6434 | 260 | 6634 | 0 | 0 | 0 | 0 | 281.690 | 0.093 | 0.055 | 10.00 | 3.605634 | 2.566287 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram/attempt_02_T3.550ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram/attempt_02_T3.550ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram/attempt_02_T3.550ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram/attempt_02_T3.550ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram/attempt_02_T3.550ns/metrics.txt) |
+Nhờ chuyển bộ nhân Poly1305 sang mảng 5x8 radix `2^17` khai thác cổng `27s x 18s` của `DSP48E2`, `aead_top_dsp` giảm từ 64 DSP xuống 40 DSP nhưng vẫn tăng thông lượng lên 30.723 Gbps ở 300.030 MHz. Hiệu suất trên mỗi DSP đạt `30.723 / 40 = 0.768 Gbps/DSP`, cao hơn mức `0.458 Gbps/DSP` của cấu hình 64 DSP trước đây. Với `aead_top_nodsp`, toàn bộ lõi không dùng DSP hay BRAM, chiếm 1,455 CLB và đạt 3.020 Gbps ở 235.960 MHz.
 
-## So sánh với Serrano et al. (2022) trên XC7VX485T
+So với số liệu tham chiếu trong [tài liệu tham khảo](../references.md) của Serrano et al. (2022) (948 Mbps, 3,034 Slice ở 166 MHz trên Virtex-7 XC7VX485T), cần lưu ý khác biệt họ FPGA (UltraScale+ dùng CLB 8 LUT so với Slice 4 LUT của 7-Series); trên Kria XCK26, `aead_top_dsp` đạt 30.723 Gbps và 13.180 Mbps/CLB, còn `aead_top_nodsp` đạt 3.020 Gbps và 2.076 Mbps/CLB.
 
-Tham chiếu: 948 Mbps, 3,034 Slice, 166 MHz, 0.3125 Mbps/Slice ([bài báo](../references.md)). Tỷ lệ thông lượng là thông lượng đo được chia cho 948 Mbps. Hệ số hiệu suất là Mbps/Slice đo được chia cho 0.3125.
+## Đường găng post-route OOC
 
-| Biến thể | Thông lượng (Mbps) | Tỷ lệ so với tham chiếu | Mbps/Slice | Hệ số hiệu suất |
-|---|---:|---:|---:|---:|
-| v1_dsp_bram | 21391.268 | 22.5646× | 5.506118 | 17.6196× |
-| v2_dsp_nobram | 21950.697 | 23.1547× | 5.329132 | 17.0532× |
-| v3_nodsp_bram | 2379.624 | 2.5102× | 0.952993 | 3.0496× |
-| v4_nodsp_nobram | 2509.804 | 2.6475× | 0.984237 | 3.1496× |
+Điểm đầu, điểm cuối và trễ đường dữ liệu lấy trực tiếp từ `metrics.txt` của lượt đóng timing tốt nhất:
 
-## Đo thật trên Kria KV260
+| Biến thể | Chu kỳ (ns) | WNS (ns) | Điểm đầu | Điểm cuối | Trễ đường dữ liệu (ns) | Báo cáo |
+|---|---:|---:|---|---|---:|---|
+| `dsp` | 3.333 | +0.188 | `u_dma/g_dsp.u_engine/r_state_reg[0]/C` | `u_dma/g_dsp.u_engine/u_chacha/g_round[1].g_later.u_round/g_qr[2].u_qr/g_s4.r3_c_reg[7]/CE` | 3.017 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/timing_paths.rpt) |
+| `nodsp` | 4.238 | +0.112 | `u_dma/g_nodsp.u_engine/u_cipher/r_issue_reg[2]_rep__0/C` | `u_dma/g_nodsp.u_engine/u_cipher/g_qr[1].u_qr/g_s2.r_b_reg[11]/D` | 4.123 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/timing_paths.rpt) |
 
-Phép đo ngày 2026-12-05 trên board Kria KV260 (`xck26-sfvc784-2LV-c`), Linux 5.15.36-xilinx-v2022.2 aarch64 (Debian 11). Xung nhịp PL (`fclk0`) đặt ở 199,999,998 Hz, xấp xỉ 200 MHz. Bitstream là `vivado/kv260_dma/kv260_dma.runs/impl_1/SOC_top_wrapper.bit`, được tạo bằng [vivado/kv260_dma_bd.tcl](../../vivado/kv260_dma_bd.tcl).
+## Kết quả toàn SoC trên KV260 (250 MHz và 300 MHz)
 
-Block design dùng lõi `aead_top_v2_dsp_nobram` (16 QR, 64 DSP48E2, 8 stripe r^8, không BRAM trong lõi), AXI DMA 128-bit ở Simple Mode với hai cổng HP độc lập: MM2S vào `S_AXI_HP0_FPD`, S2MM vào `S_AXI_HP1_FPD`, burst 256, `c_sg_length_width` = 23. Host chạy bằng [software/aead_dma.c](../../software/aead_dma.c).
+Block design [vivado/kv260_dma_bd.tcl](../../vivado/kv260_dma_bd.tcl) tích hợp `aead_top_dsp` cùng `axi_dma` 128 bit (Simple Mode, Dual-HP `S_AXI_HP0_FPD` và `S_AXI_HP1_FPD`, burst 256, `c_sg_length_width = 23`), `axi_smc_ctrl` và `zynq_ultra_ps_e` 3.5. Script ghi đè IOPLL của PS (`FBDIV = 90`, `DIV2 = 1`, tần số IOPLL = 1500 MHz) và đặt `PL0 DIVISOR0 = 6` cho 250 MHz hoặc `DIVISOR0 = 5` cho 300 MHz.
 
-### Timing và tài nguyên toàn SoC
+| Chỉ tiêu | Bản 250 MHz | Bản 300 MHz |
+|---|---|---|
+| Chu kỳ `clk_pl_0` | 4.000 ns (250.000 MHz) | 3.333 ns (300.030 MHz; BD 299.997 MHz) |
+| WNS post-route | +0.137 ns | +0.036 ns |
+| WHS post-route | +0.010 ns | +0.010 ns |
+| CLB | 2,760 (18.85%) | 2,710 (18.51%) |
+| LUT | 14,734 (12.58%) | 14,759 (12.60%) |
+| FF | 20,828 (8.89%) | 20,842 (8.90%) |
+| DSP48E2 | 40 (3.21%) | 40 (3.21%) |
+| BRAM Tile toàn hệ thống | 17 (11.81%) | 17 (11.81%) |
+| BRAM trong lõi AEAD (`aead_dma_0`) | 0 (0.00%) | 0 (0.00%) |
+| URAM | 0 (0.00%) | 0 (0.00%) |
+| Báo cáo | [clocks](../../build/kv260_impl_250mhz/clocks.rpt), [timing](../../build/kv260_impl_250mhz/timing_summary.rpt), [utilization](../../build/kv260_impl_250mhz/utilization.rpt) | [clocks](../../build/kv260_impl/clocks.rpt), [timing](../../build/kv260_impl/timing_summary.rpt), [utilization](../../build/kv260_impl/utilization.rpt), [aead_core](../../build/kv260_impl/aead_core_utilization.rpt) |
 
-| Chỉ tiêu | Giá trị |
-|---|---|
-| Xung nhịp | 200 MHz |
-| WNS post-route | +0.932 ns |
-| WHS post-route | +0.010 ns |
-| CLB | 2,809 (19.19%) |
-| LUT | 15,484 (13.22%) |
-| FF | 18,130 (7.74%) |
-| DSP48E2 | 64 (5.13%) |
-| BRAM Tile | 17 (11.81%) |
-| URAM | 0 |
+Toàn bộ 17 BRAM Tile (16 `RAMB36E2` và 2 `RAMB18E2`) thuộc về `axi_dma_0` và hạ tầng interconnect của hệ thống; báo cáo tổng hợp riêng cho `SOC_top_aead_dma_0_0` xác nhận 0 BRAM và đúng 40 DSP48E2.
 
-### Kiểm tra chức năng
+## Đo thật trên board Kria KV260
 
-`sudo ./aead_dma` cho kết quả `RFC8439 Enc=PASS | Dec=PASS (AUTH=1) | Tamper=PASS`.
+Phép đo thực hiện trên board Kria KV260 (`SMK-K26 Rev1/B/A`) với bitstream bản 40 DSP nạp qua FPGA Manager và host [software/aead_dma.c](../../software/aead_dma.c). Trên hệ điều hành Linux đang chạy, `iopll` cố định ở 999,999,990 Hz, nên bộ chia nguyên 4 cho xung nhịp `fclk0 = 249,999,998 Hz` (250 MHz), nằm an toàn dưới giới hạn STA 300 MHz. Bộ chia 3 sẽ đẩy `fclk0` lên 333.3 MHz, vượt giới hạn STA 300 MHz nên không dùng.
 
-### Thông lượng theo kích thước payload
+### Kiểm tra chức năng và round-trip
 
-Lệnh đo là `sudo ./aead_dma <pl_len> <iters>`, mã hóa với AAD 16 B. Cột thời gian là tổng thời gian của toàn bộ số vòng lặp. Trần lý thuyết của lõi ở 200 MHz là 128 bit x 200 MHz / 1.25 = 20.480 Gbps (2,560.00 MB/s).
+- Lệnh `sudo ./aead_dma` cho kết quả: `RFC8439 Enc=PASS | Dec=PASS (AUTH=1) | Tamper=PASS`.
+- Kiểm tra round-trip cho cả 8 kích thước (`64 B`, `256 B`, `1,024 B`, `4,096 B`, `16,384 B`, `65,536 B`, `262,144 B`, `1,000,000 B`) đều PASS ở cả ba tiêu chí: khớp plaintext, `AUTH=1` và từ chối bản tin bị sửa đổi (tamper), với 0 lỗi trong log kernel.
+
+### Thông lượng đo thực tế ở 250 MHz
+
+Lệnh đo là `sudo ./aead_dma <pl_len> <iters>`, mã hóa với AAD 16 B. Trần lý thuyết của lõi ở 250 MHz (1.25 chu kỳ / 16 B) là `128 bit x 250 MHz / 1.25 = 25.600 Gbps` (3,200.00 MB/s).
 
 | Payload (B) | Số vòng lặp | Thời gian (ms) | MB/s | Gbps |
 |---:|---:|---:|---:|---:|
-| 64 | 2000 | 6.251 | 20.48 | 0.164 |
-| 256 | 2000 | 6.246 | 81.97 | 0.656 |
-| 1024 | 2000 | 7.690 | 266.33 | 2.131 |
-| 4096 | 2000 | 12.453 | 657.82 | 5.263 |
-| 16384 | 1000 | 11.342 | 1444.51 | 11.556 |
-| 65536 | 500 | 14.974 | 2188.38 | 17.507 |
-| 262144 | 200 | 21.325 | 2458.60 | 19.669 |
-| 1000000 | 100 | 39.544 | 2528.84 | 20.231 |
+| 64 | 2000 | 5.290 | 24.19 | 0.194 |
+| 256 | 2000 | 6.108 | 83.82 | 0.671 |
+| 1,024 | 1500 | 5.614 | 273.59 | 2.189 |
+| 4,096 | 1000 | 5.048 | 811.35 | 6.491 |
+| 16,384 | 500 | 4.478 | 1,829.19 | 14.634 |
+| 65,536 | 300 | 7.304 | 2,691.76 | 21.534 |
+| 262,144 | 150 | 13.587 | 2,894.13 | 23.153 |
+| 1,000,000 | 100 | 31.730 | 3,151.58 | 25.213 |
 
-Với payload 1,000,000 B, thông lượng đạt 20.231 Gbps (2,528.84 MB/s), bằng 98.8% trần 20.480 Gbps.
-
-## Đường găng post-route
-
-Điểm đầu và điểm cuối lấy từ `get_timing_paths` sau lượt route và tối ưu vật lý cuối cùng. Báo cáo `timing_paths` được liên kết ở cột cuối có chi tiết đầy đủ của đường đã route.
-
-| FPGA | Biến thể | WNS ns | Điểm đầu | Điểm cuối | Trễ đường dữ liệu (ns) | Báo cáo đường găng |
-|---|---|---:|---|---|---:|---|
-| xc7v2000tflg1925-2 | v1_dsp_bram | +0.137 | `u_dma/g_dsp.u_engine/r_power_reg[3][64]/C` | `u_dma/g_dsp.u_engine/u_mac/g_col[5].g_row[3].u_lane/o_product_reg_i_1__10_psdsp_5/D` | 4.096 | [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v1_dsp_bram/attempt_03_T4.314ns/timing_paths.rpt) |
-| xc7v2000tflg1925-2 | v2_dsp_nobram | +0.114 | `u_dma/g_dsp.u_engine/r_power_idx_reg[1]/C` | `u_dma/g_dsp.u_engine/u_mac/g_col[5].g_row[3].u_lane/o_product_reg_i_1__10_psdsp_1/D` | 4.081 | [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v2_dsp_nobram/attempt_03_T4.288ns/timing_paths.rpt) |
-| xc7v2000tflg1925-2 | v3_nodsp_bram | +0.210 | `u_dma/g_nodsp.u_engine/u_mac/g_bram.u_table/pair_mem_reg_0/CLKARDCLK` | `u_dma/g_nodsp.u_engine/u_mac/r_row0_reg[20]/D` | 4.742 | [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v3_nodsp_bram/attempt_03_T4.981ns/timing_paths.rpt) |
-| xc7v2000tflg1925-2 | v4_nodsp_nobram | +0.088 | `u_dma/g_nodsp.u_engine/r_remaining_reg[25]/C` | `u_dma/g_nodsp.u_engine/u_mac/u_boundary/ar_reg[20]/D` | 4.795 | [timing_paths](../../build/vivado_ooc/xc7v2000tflg1925-2/v4_nodsp_nobram/attempt_02_T4.911ns/timing_paths.rpt) |
-| xc7vx485tffg1761-2 | v1_dsp_bram | +0.193 | `u_dma/g_dsp.u_engine/u_chacha/r_valid_reg[7]/C` | `u_dma/g_dsp.u_engine/u_chacha/g_round[0].g_first.u_round/g_qr[2].u_qr/r_b_reg[11]/D` | 4.566 | [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v1_dsp_bram/attempt_02_T4.787ns/timing_paths.rpt) |
-| xc7vx485tffg1761-2 | v2_dsp_nobram | +0.228 | `u_dma/g_dsp.u_engine/r_state_reg[3]_rep__4/C` | `u_dma/g_dsp.u_engine/r_fives_reg[0][28]/D` | 4.408 | [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v2_dsp_nobram/attempt_02_T4.665ns/timing_paths.rpt) |
-| xc7vx485tffg1761-2 | v3_nodsp_bram | +0.149 | `u_dma/g_nodsp.u_engine/u_mac/g_bram.u_table/pair_mem_reg_0/CLKARDCLK` | `u_dma/g_nodsp.u_engine/u_mac/r_row0_reg[24]/D` | 5.233 | [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v3_nodsp_bram/attempt_03_T5.379ns/timing_paths.rpt) |
-| xc7vx485tffg1761-2 | v4_nodsp_nobram | +0.131 | `u_dma/g_nodsp.u_engine/r_remaining_reg[18]/C` | `u_dma/g_nodsp.u_engine/u_mac/u_boundary/ar_reg[71]/D` | 4.973 | [timing_paths](../../build/vivado_ooc/xc7vx485tffg1761-2/v4_nodsp_nobram/attempt_01_T5.100ns/timing_paths.rpt) |
-| xck26-sfvc784-2LV-c | v1_dsp_bram | +0.158 | `u_dma/g_dsp.u_engine/r_power_reg[5][82]/C` | `u_dma/g_dsp.u_engine/u_mac/g_col[3].g_row[5].u_lane/o_product_reg/DSP_A_B_DATA_INST/B[14]` | 2.961 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v1_dsp_bram/attempt_01_T3.650ns/timing_paths.rpt) |
-| xck26-sfvc784-2LV-c | v2_dsp_nobram | +0.145 | `u_dma/g_dsp.u_engine/u_chacha/r_pass_reg[6][2]_srl6_srlopt/C` | `u_dma/g_dsp.u_engine/u_chacha/g_round[0].g_first.u_round/g_qr[2].u_qr/r_b_reg[10]/D` | 3.341 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v2_dsp_nobram/attempt_02_T3.491ns/timing_paths.rpt) |
-| xck26-sfvc784-2LV-c | v3_nodsp_bram | +0.071 | `u_dma/g_nodsp.u_engine/u_mac/r_multiple_reg[0]/C` | `u_dma/g_nodsp.u_engine/u_mac/r_multiple_reg[0]/D` | 3.968 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v3_nodsp_bram/attempt_03_T4.043ns/timing_paths.rpt) |
-| xck26-sfvc784-2LV-c | v4_nodsp_nobram | +0.093 | `u_dma/g_nodsp.u_engine/u_mac/FSM_onehot_r_state_reg[2]/C` | `u_dma/g_nodsp.u_engine/u_mac/r_row0_reg[7]/D` | 3.453 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/v4_nodsp_nobram/attempt_02_T3.550ns/timing_paths.rpt) |
+Ở payload 1,000,000 B, thông lượng thực tế đạt 25.213 Gbps (3,151.58 MB/s), bằng 98.5% trần lý thuyết 25.600 Gbps của lõi ở 250 MHz.

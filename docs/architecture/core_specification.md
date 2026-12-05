@@ -1,30 +1,35 @@
 # Đặc tả kiến trúc lõi AEAD ChaCha20-Poly1305
 
-Lõi AEAD ChaCha20-Poly1305 (`myCC20P1305`) thực hiện chuẩn [RFC 8439](../references.md) (mục 2.3, 2.5, 2.6 và 2.8) trên bus dữ liệu `AXI4-Stream` 128 bit và bus cấu hình `AXI4-Lite` 32 bit. Tên cổng, độ rộng bit, địa chỉ thanh ghi, trạng thái FSM và số chu kỳ dưới đây đối chiếu trực tiếp từ mã nguồn trong `rtl/`.
+Lõi AEAD ChaCha20-Poly1305 (`myCC20P1305`) thực hiện chuẩn [RFC 8439](../references.md) (mục 2.3, 2.5, 2.6 và 2.8) trên bus dữ liệu `AXI4-Stream` 128 bit và bus cấu hình `AXI4-Lite` 32 bit. Thiết kế nhắm trực tiếp nền tảng Kria KV260 (`xck26-sfvc784-2LV-c`) với hai biến thể 0-BRAM; hỗ trợ 7-Series và các biến thể dùng BRAM đã được bỏ. Tên cổng, độ rộng bit, địa chỉ thanh ghi, trạng thái FSM và số chu kỳ dưới đây đối chiếu trực tiếp với mã nguồn trong `rtl/`.
 
-## Phân cấp mô-đun và bốn biến thể tổng hợp
+## Phân cấp mô-đun và hai biến thể 0-BRAM
 
-Cả bốn biến thể đều dùng chung tầng điều khiển đỉnh `aead_dma` (`rtl/aead_dma.v`) với hai tham số `USE_DSP` và `USE_BRAM`. Tầng này quản lý giao diện cấu hình `AXI4-Lite`, khóa ghi khi lõi đang chạy, phát lệnh mềm `SOFT_RST`, và chọn một trong hai lõi mật mã nội bộ theo tham số `USE_DSP`:
+Mã nguồn tổng hợp được tổ chức thành 4 thư mục con đối xứng với `dv/`:
 
-- Khi `USE_DSP != 0`, `aead_dma` gọi `aead_engine_dsp` (`rtl/aead_engine_dsp.v`), gồm bộ sinh keystream 4 vòng nối tiếp `cc20_d4` (`rtl/cc20_d4.v`, 16 `cc20_qr`), bộ đệm keystream 64 ô 128 bit `aead_ks_fifo` (`rtl/aead_ks_fifo.v`), và bộ nhân tích lũy 64 DSP `p1305_dsp_mac` (`rtl/p1305_dsp_mac.v`). Tham số `USE_BRAM` chọn kiểu bộ nhớ cho `aead_ks_fifo` (block RAM hay distributed RAM).
-- Khi `USE_DSP == 0`, `aead_dma` gọi `aead_engine_nodsp` (`rtl/aead_engine_nodsp.v`), gồm bộ sinh keystream 2 ngữ cảnh `cc20_2qr` (`rtl/cc20_2qr.v`, 2 `cc20_qr`) và lõi Poly1305 không dùng DSP `p1305_nodsp` (`rtl/p1305_nodsp.v`, dùng bảng tra `rtl/p1305_nodsp_tables.v` và cây nén `rtl/p1305_nodsp_heaps.v`). Tham số `USE_BRAM` chọn giữa bảng tra 6 `RAMB36` (chế độ B3) và bảng tra 65 `RAM32M` (chế độ 4x5).
+- `rtl/chacha20/`: `cc20_qr.v`, `cc20_round.v`, `cc20_d4.v`, `cc20_2qr.v`.
+- `rtl/poly1305/`: `p1305_dsp_mac.v`, `p1305_nodsp.v`, `p1305_nodsp_heaps.v`, `p1305_nodsp_tables.v`.
+- `rtl/aead/`: `aead_ks_fifo.v`, `aead_engine_dsp.v`, `aead_engine_nodsp.v`.
+- `rtl/top/`: `aead_dma.v`, `aead_top_dsp.v`, `aead_top_nodsp.v`.
 
-Cả `aead_engine_dsp` và `aead_engine_nodsp` dùng chung cùng một giao diện cổng nội bộ với `aead_dma`: xung nhịp `i_clk`, reset `i_rst_n`, tham số gói tin (`i_key [255:0]`, `i_nonce [95:0]`, `i_aad_len [31:0]`, `i_pl_len [31:0]`, `i_mode`, `i_start`), tín hiệu trạng thái (`o_busy`, `o_done_pulse`, `o_auth_ok`, `o_err_frame`), cùng hai luồng `AXI4-Stream` 128 bit `s_axis_*` và `m_axis_*`.
+Cả hai biến thể dùng chung tầng điều khiển đỉnh `aead_dma` (`rtl/top/aead_dma.v`) với tham số duy nhất `USE_DSP`. Tầng này quản lý giao diện cấu hình `AXI4-Lite`, khóa ghi khi lõi đang chạy, phát lệnh mềm `SOFT_RST`, và chọn một trong hai lõi mật mã nội bộ:
 
-Bốn mô-đun bọc cố định tham số dưới `rtl/` dùng cho tổng hợp và tích hợp Vivado, có cùng danh sách cổng với `aead_dma`:
+- Khi `USE_DSP != 0` (`aead_top_dsp`), `aead_dma` gọi `aead_engine_dsp` (`rtl/aead/aead_engine_dsp.v`), gồm bộ sinh keystream 4 vòng nối tiếp `cc20_d4` (`rtl/chacha20/cc20_d4.v`, 16 `cc20_qr` với `STAGES=4`, độ sâu đường ống `L=16`), bộ đệm keystream 128 ô 128 bit bằng LUTRAM `aead_ks_fifo` (`rtl/aead/aead_ks_fifo.v`, 0 BRAM), và bộ nhân tích lũy 40 `DSP48E2` `p1305_dsp_mac` (`rtl/poly1305/p1305_dsp_mac.v`).
+- Khi `USE_DSP == 0` (`aead_top_nodsp`), `aead_dma` gọi `aead_engine_nodsp` (`rtl/aead/aead_engine_nodsp.v`), gồm bộ sinh keystream 2 ngữ cảnh `cc20_2qr` (`rtl/chacha20/cc20_2qr.v`, 2 `cc20_qr` với `STAGES=2`) và lõi Poly1305 không dùng DSP `p1305_nodsp` (`rtl/poly1305/p1305_nodsp.v`, dùng bảng tra 65 `RAM32M` trong `p1305_nodsp_tables.v` và cây nén `LUT6_2` trong `p1305_nodsp_heaps.v`).
 
-| Mô-đun đỉnh | `USE_DSP` | `USE_BRAM` | Lõi ChaCha20 | Lõi Poly1305 | Ràng buộc tổng hợp Vivado | Tốc độ ổn định (chu kỳ / 16 B) |
-|---|---:|---:|---|---|---|---:|
-| `aead_top_v1_dsp_bram` | 1 | 1 | `cc20_d4` (16 QR) + FIFO 2 `RAMB36` | `p1305_dsp_mac` (64 DSP48, 8 stripe $r^8$) | `-max_uram 0` | 1.25 |
-| `aead_top_v2_dsp_nobram` | 1 | 0 | `cc20_d4` (16 QR) + FIFO LUTRAM | `p1305_dsp_mac` (64 DSP48, 8 stripe $r^8$) | `-max_bram 0 -max_uram 0` | 1.25 |
-| `aead_top_v3_nodsp_bram` | 0 | 1 | `cc20_2qr` (2 QR, 2 ngữ cảnh) | `p1305_nodsp` B3 (6 `RAMB36`, 589 `LUT6_2`) | `-max_dsp 0 -max_uram 0` | 10.00 |
-| `aead_top_v4_nodsp_nobram` | 0 | 0 | `cc20_2qr` (2 QR, 2 ngữ cảnh) | `p1305_nodsp` 4x5 (65 `RAM32M`, 719 `LUT6_2`) | `-max_dsp 0 -max_bram 0 -max_uram 0` | 10.00 |
+Cả `aead_engine_dsp` và `aead_engine_nodsp` dùng chung giao diện cổng nội bộ với `aead_dma`: xung nhịp `i_clk`, reset `i_rst_n`, tham số gói tin (`i_key [255:0]`, `i_nonce [95:0]`, `i_aad_len [31:0]`, `i_pl_len [31:0]`, `i_mode`, `i_start`), tín hiệu trạng thái (`o_busy`, `o_done_pulse`, `o_auth_ok`, `o_err_frame`), cùng hai luồng `AXI4-Stream` 128 bit `s_axis_*` và `m_axis_*`.
 
-Chi tiết nội bộ của hai nhánh ChaCha20 nằm trong [chacha20.md](chacha20.md), của hai nhánh Poly1305 nằm trong [poly1305.md](poly1305.md), và số liệu post-route trên XC7V2000T, XC7VX485T và XCK26 nằm trong [benchmarks/README.md](../benchmarks/README.md).
+Hai mô-đun bọc cố định tham số dưới `rtl/top/` dùng cho tổng hợp và tích hợp Vivado, có cùng danh sách cổng với `aead_dma`:
+
+| Mô-đun đỉnh | `USE_DSP` | Lõi ChaCha20 | Lõi Poly1305 | Ràng buộc tổng hợp Vivado | Tốc độ ổn định (chu kỳ / 16 B) |
+|---|---:|---|---|---|---:|
+| `aead_top_dsp` | 1 | `cc20_d4` (16 QR, `STAGES=4`, `L=16`) + `aead_ks_fifo` 128 ô LUTRAM | `p1305_dsp_mac` (40 `DSP48E2`, mảng 5x8 radix `2^17`, 8 stripe $r^8$) | `-max_bram 0 -max_uram 0` | 1.25 |
+| `aead_top_nodsp` | 0 | `cc20_2qr` (2 QR, `STAGES=2`, 2 ngữ cảnh) | `p1305_nodsp` (65 `RAM32M`, 719 `LUT6_2`) | `-max_dsp 0 -max_bram 0 -max_uram 0` | 10.00 |
+
+Chi tiết nội bộ của hai nhánh ChaCha20 nằm trong [chacha20.md](chacha20.md), của hai nhánh Poly1305 nằm trong [poly1305.md](poly1305.md), và số liệu post-route trên `xck26-sfvc784-2LV-c` nằm trong [benchmarks/README.md](../benchmarks/README.md).
 
 ## Giao diện cổng, xung nhịp và reset
 
-Tất cả các mô-đun `aead_dma` và `aead_top_v1..v4` hoạt động trong một miền xung nhịp duy nhất `i_clk` (cạnh lên). Reset `i_rst_n` tích cực mức thấp và đồng bộ với `i_clk`. Thuộc tính Vivado trên cổng `i_clk` khai báo `ASSOCIATED_BUSIF s_axi:s_axis:m_axis, ASSOCIATED_RESET i_rst_n`.
+Tất cả các mô-đun `aead_dma`, `aead_top_dsp` và `aead_top_nodsp` hoạt động trong một miền xung nhịp duy nhất `i_clk` (cạnh lên). Reset `i_rst_n` tích cực mức thấp và đồng bộ với `i_clk`. Thuộc tính Vivado trên cổng `i_clk` khai báo `ASSOCIATED_BUSIF s_axi:s_axis:m_axis, ASSOCIATED_RESET i_rst_n`.
 
 | Nhóm | Tín hiệu | Hướng | Độ rộng | Mô tả |
 |---|---|---|---:|---|
@@ -58,11 +63,11 @@ Tất cả các mô-đun `aead_dma` và `aead_top_v1..v4` hoạt động trong m
 | | `m_axis_tready` | vào | 1 | Bên nhận sẵn sàng lấy beat ra |
 | | `m_axis_tlast` | ra | 1 | Đánh dấu beat cuối cùng của toàn bộ giao dịch ra |
 
-Khi `i_rst_n = 0`, `aead_dma` xóa toàn bộ thanh ghi CSR, các cờ `r_busy`, `r_done`, `r_auth_ok`, `r_err_frame`, các cờ bắt tay `AXI4-Lite` và đưa lõi nội bộ về `ST_IDLE`. Khi phần mềm ghi bit `SOFT_RST` vào `CTRL[2]`, `aead_dma` phát xung `r_soft_reset` kéo dài 1 chu kỳ (truyền `i_rst_n && !r_soft_reset` xuống `u_engine`), hủy mọi phép tính đang chạy và xóa bốn cờ trạng thái, nhưng vẫn giữ nguyên các thanh ghi cấu hình `MODE`, `AAD_LEN`, `PL_LEN`, `KEY0..7` và `NONCE0..2`.
+Khi `i_rst_n = 0`, `aead_dma` xóa toàn bộ thanh ghi CSR, các cờ `r_busy`, `r_done`, `r_auth_ok`, `r_err_frame`, các cờ bắt tay `AXI4-Lite` và đưa lõi nội bộ về `ST_IDLE`. Khi phần mềm ghi bit `SOFT_RST` vào `CTRL[2]`, `aead_dma` phát xung `r_soft_reset` kéo dài 1 chu kỳ (truyền `i_rst_n && !r_soft_reset` xuống `u_engine`), hủy mọi phép tính đang chạy và xóa bốn cờ trạng thái, nhưng giữ nguyên các thanh ghi cấu hình `MODE`, `AAD_LEN`, `PL_LEN`, `KEY0..7` và `NONCE0..2`.
 
 ## Tập thanh ghi điều khiển AXI4-Lite
 
-Kênh ghi `AXI4-Lite` chốt địa chỉ `AW` và dữ liệu `W` độc lập qua `r_aw_pending` và `r_w_pending`. Ngay khi một kênh bắt tay xong, tín hiệu `ready` của kênh đó hạ xuống 0 cho tới khi giao dịch được thực thi (`w_commit`) và `s_axi_bvalid` được trả xong. Thiết kế xử lý từng giao dịch ghi và từng giao dịch đọc một cách tuần tự, luôn trả phản hồi `OKAY` (`2'b00`).
+Kênh ghi `AXI4-Lite` chốt địa chỉ `AW` và dữ liệu `W` độc lập qua `r_aw_pending` và `r_w_pending`. Ngay khi một kênh bắt tay xong, tín hiệu `ready` của kênh đó hạ xuống 0 cho tới khi giao dịch được thực thi (`w_commit`) và `s_axi_bvalid` được trả xong. Thiết kế xử lý từng giao dịch ghi và từng giao dịch đọc tuần tự, luôn trả phản hồi `OKAY` (`2'b00`).
 
 | Offset | Tên | Quyền | Giá trị reset | Mô tả bit |
 |---|---|---|---|---|
@@ -105,7 +110,7 @@ Trong mọi trường hợp, lõi mã hóa và giải mã đều xác thực b�
 
 Với một đoạn có độ dài không chia hết cho 16 (phần dư $r = \text{len} \bmod 16 \in \{1..15\}$), mặt nạ đuôi liên tiếp từ lane 0 là `16'hFFFF >> (16 - r)`. Khi $r = 0$, mặt nạ là `16'hFFFF`.
 
-- Trong `aead_engine_dsp`, hai mặt nạ `r_aad_tail_keep` và `r_pl_tail_keep` được tính và chốt ngay tại cạnh `i_start` cùng các cờ biên `r_aad_final`, `r_pl_final` và `r_pl_zero` để rút ngắn đường tổ hợp khi chạy ở xung nhịp cao.
+- Trong `aead_engine_dsp`, hai mặt nạ `r_aad_tail_keep` và `r_pl_tail_keep` được tính và chốt ngay tại cạnh `i_start` cùng các cờ biên `r_aad_final`, `r_pl_final` và `r_pl_zero` để rút ngắn đường tổ hợp khi chạy ở xung nhịp 300 MHz.
 - Trong `aead_engine_nodsp`, cùng công thức mặt nạ liên tiếp `w_exact_keep` được tính từ bộ đếm còn lại `r_remaining`.
 
 Tại mọi beat vào được chấp nhận (`s_axis_tvalid && s_axis_tready`), lõi kiểm tra đồng thời `s_axis_tkeep` và `s_axis_tlast`:
@@ -129,15 +134,13 @@ Trong `aead_engine_dsp`, ở chế độ giải mã lõi nhận beat tag (`ST_IN
 
 ## Máy trạng thái điều khiển và thông lượng ổn định
 
-Hai lõi triển khai hai lịch làm việc khác nhau phù hợp với tốc độ phần cứng của từng nhánh:
+Hai lõi triển khai hai lịch làm việc tương ứng với tốc độ phần cứng của từng nhánh:
 
-| Đặc tính | `aead_engine_dsp` (`v1`, `v2`) | `aead_engine_nodsp` (`v3`, `v4`) |
+| Đặc tính | `aead_engine_dsp` (`aead_top_dsp`) | `aead_engine_nodsp` (`aead_top_nodsp`) |
 |---|---|---|
-| Số trạng thái FSM | 18 (`ST_IDLE`..`ST_ERROR`) | 12 (`ST_IDLE`..`ST_ERROR`) |
-| Khởi động sau `i_start` | Chờ `cc20_d4` xuất OTK (`ST_OTK`), tính tuần tự 7 lũy thừa $K_2..K_8$ (`ST_POWER`..`ST_STORE`) | Chờ `cc20_2qr` xuất 2 beat OTK (`ST_OTK0`, `ST_OTK1`), bỏ 2 beat thừa của counter 0 (`ST_SKIP0`, `ST_SKIP1`), song song nạp bảng MAC (`ST_FILL`: 256 chu kỳ với `v3`, 32 chu kỳ với `v4`) |
+| Số trạng thái FSM | 23 (`ST_IDLE`..`ST_ERROR`, tách các bước cộng hậu xử lý `<=66` bit để đóng timing 300 MHz) | 12 (`ST_IDLE`..`ST_ERROR`) |
+| Khởi động sau `i_start` | Chờ `cc20_d4` xuất OTK (`ST_OTK`), tính tuần tự 7 lũy thừa $K_2..K_8$ (`ST_POWER`..`ST_STORE`, dùng chung bộ quét 5 chu kỳ `ST_SWEEP` và bộ cộng tách 66 bit) | Chờ `cc20_2qr` xuất 2 beat OTK (`ST_OTK0`, `ST_OTK1`), bỏ 2 beat thừa của counter 0 (`ST_SKIP0`, `ST_SKIP1`), song song nạp 32 mục bảng `RAM32M` (`ST_FILL`, 32 chu kỳ) |
 | Khe nhận dữ liệu ổn định | 4 beat trong 5 chu kỳ (`r_phase != 4`), tốc độ 1.25 chu kỳ / 16 B | 1 beat mỗi 10 chu kỳ (giới hạn đồng thời bởi `cc20_2qr` và `p1305_nodsp`), tốc độ 10.0 chu kỳ / 16 B |
-| Chu kỳ phát nhận beat đầu tiên (mô phỏng payload-only, không stall) | Chu kỳ 169 sau `i_start` | Chu kỳ 339 (`v3`) hoặc chu kỳ 115 (`v4`) sau `i_start` |
-| Chu kỳ hoàn tất 1 KiB payload (64 beat, AAD = 0, mã hóa) | 287 chu kỳ | 997 chu kỳ (`v3`), 779 chu kỳ (`v4`) |
-| Thông lượng payload ổn định theo tần số $f$ (MHz) | $102.4 \cdot f$ Mbps (30.72 Gbps ở 300 MHz, 20.48 Gbps ở 200 MHz) | $12.8 \cdot f$ Mbps (2.56 Gbps ở 200 MHz) |
+| Thông lượng payload ổn định theo tần số $f$ (MHz) | $102.4 \cdot f$ Mbps (30.723 Gbps ở 300.030 MHz, 25.600 Gbps ở 250 MHz) | $12.8 \cdot f$ Mbps (3.020 Gbps ở 235.960 MHz) |
 
-Các mốc chu kỳ khởi động ở bảng trên đo trực tiếp bằng mô phỏng Verilog (`iverilog`) trên `aead_engine_dsp` và `aead_engine_nodsp` với luồng vào/ra luôn sẵn sàng. Thông lượng thực tế của gói ngắn chịu thêm chi phí khởi tạo OTK, thiết lập khóa (lũy thừa $K_2..K_8$ hoặc nạp bảng tra) và pha kết thúc tính tag. Với gói dài, tốc độ tiệm cận 1.25 chu kỳ / 16 B cho `v1`/`v2` và 10.0 chu kỳ / 16 B cho `v3`/`v4`.
+Thông lượng thực tế của gói ngắn chịu thêm chi phí khởi tạo OTK, thiết lập khóa (7 lũy thừa $K_2..K_8$ hoặc nạp 32 mục `RAM32M`) và pha kết thúc tính tag. Với gói dài, tốc độ tiệm cận 1.25 chu kỳ / 16 B cho `aead_top_dsp` và 10.0 chu kỳ / 16 B cho `aead_top_nodsp`.

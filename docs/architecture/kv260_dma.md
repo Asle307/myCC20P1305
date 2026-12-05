@@ -1,20 +1,22 @@
-# Tích hợp SoC KV260 với AXI-DMA 128-bit
+# Tích hợp SoC KV260 với AXI-DMA 128 bit
 
-Trên board Kria KV260, block design [vivado/kv260_dma_bd.tcl](../../vivado/kv260_dma_bd.tcl) ghép lõi `aead_top_v2_dsp_nobram` (D4: 16 QR, 64 DSP48E2, 8 stripe r^8, không dùng BRAM trong lõi) với AXI DMA 128 bit, điều khiển từ host qua driver Linux UIO [software/aead_dma.c](../../software/aead_dma.c). Các con số đo trên board lấy từ lần chạy ngày 2026-12-05 trên Linux 5.15.36-xilinx-v2022.2 (aarch64, Debian 11).
+Trên board Kria KV260 (`xck26-sfvc784-2LV-c`), block design [vivado/kv260_dma_bd.tcl](../../vivado/kv260_dma_bd.tcl) ghép lõi `aead_top_dsp` (16 `cc20_qr` với `STAGES=4`, 40 `DSP48E2`, 8 stripe $r^8$, 0 BRAM trong lõi) với AXI DMA 128 bit, điều khiển từ host qua driver Linux UIO [software/aead_dma.c](../../software/aead_dma.c).
 
-## Block design
+## Block design và ghi đè xung nhịp IOPLL
 
-Script tạo project `kv260_dma` cho part `xck26-sfvc784-2LV-c`, nạp 13 file RTL tổng hợp được từ `rtl/` (không gồm `dv/common/xilinx_sim_prims.v`), rồi dựng block design `SOC_top` với năm khối:
+Script tạo project `kv260_dma` trong `build/kv260_dma_project/` cho part `xck26-sfvc784-2LV-c`, nạp toàn bộ 14 file RTL tổng hợp được từ 4 thư mục con `rtl/{chacha20,poly1305,aead,top}/` (không gồm `dv/common/xilinx_sim_prims.v`), rồi dựng block design `SOC_top` với năm khối:
 
 | Khối | IP hoặc module | Cấu hình chính |
 |---|---|---|
-| `zynq_ultra_ps_e_0` | `zynq_ultra_ps_e` 3.5 | `M_AXI_HPM0_FPD` cho điều khiển, `S_AXI_HP0_FPD` và `S_AXI_HP1_FPD` rộng 128 bit, DDR High `0x8_0000_0000`, `pl_clk0` = 200 MHz |
+| `zynq_ultra_ps_e_0` | `zynq_ultra_ps_e` 3.5 | `M_AXI_HPM0_FPD` cho điều khiển, `S_AXI_HP0_FPD` và `S_AXI_HP1_FPD` rộng 128 bit, DDR High `0x8_0000_0000`, `pl_clk0` từ IOPLL (mặc định 250 MHz, chọn trong `1..300` MHz) |
 | `axi_dma_0` | `axi_dma` 7.1 | Simple Mode (`c_include_sg = 0`), MM2S và S2MM rộng 128 bit, `c_mm2s_burst_size = 256`, `c_s2mm_burst_size = 256`, `c_sg_length_width = 23`, `c_addr_width = 64` |
-| `aead_dma_0` | module `aead_top_v2_dsp_nobram` | Cổng AXI4-Lite `s_axi`, luồng vào `s_axis`, luồng ra `m_axis`, mỗi luồng 128 bit |
+| `aead_dma_0` | module `aead_top_dsp` | Cổng AXI4-Lite `s_axi`, luồng vào `s_axis`, luồng ra `m_axis`, mỗi luồng 128 bit |
 | `axi_smc_ctrl` | `smartconnect` 1.0 | `NUM_SI = 1`, `NUM_MI = 2`, chỉ phục vụ đường điều khiển |
 | `rst_ps8_200M` | `proc_sys_reset` 5.0 | Nhận `pl_resetn0`, cấp `peripheral_aresetn` |
 
 Với burst 256 beat x 16 byte, mỗi burst dài 4 KB, bằng giới hạn của AXI4. Thanh ghi LENGTH rộng 23 bit nên một lệnh DMA truyền tối đa 8 MB.
+
+Để tạo chính xác xung nhịp `250 MHz` và `300 MHz` trên `zynq_ultra_ps_e` 3.5, script bật `CONFIG.PSU__OVERRIDE__BASIC_CLOCK = 1` và đặt trực tiếp bộ nhân/chia IOPLL: `IOPLL_CTRL__FBDIV = 90`, `IOPLL_CTRL__DIV2 = 1` (tạo IOPLL = 1500 MHz), kèm `PL0_REF_CTRL__DIVISOR0 = round(1500.0 / target_mhz)` (`6` cho 250 MHz, `5` cho 300 MHz) và `DIVISOR1 = 1`. Các bộ chia phụ của PS (`IOPLL_TO_FPD = 3`, `PCAP = 8`, `LPD_LSBUS = 15`, `DBG_LPD = 6`, `AMS_REF = 30`) được chỉnh tương ứng theo mốc 1500 MHz. Sau `validate_bd_design`, script kiểm tra `CONFIG.FREQ_HZ` trên chân `pl_clk0` phải khớp mục tiêu trong sai số 1 MHz.
 
 Các kết nối dữ liệu đi thẳng, không qua SmartConnect bộ nhớ dùng chung:
 
@@ -28,9 +30,9 @@ Các kết nối dữ liệu đi thẳng, không qua SmartConnect bộ nhớ dù
 | `axi_dma_0/M_AXI_MM2S` | `zynq_ultra_ps_e_0/S_AXI_HP0_FPD` |
 | `axi_dma_0/M_AXI_S2MM` | `zynq_ultra_ps_e_0/S_AXI_HP1_FPD` |
 
-MM2S chỉ đọc qua HP0 và S2MM chỉ ghi qua HP1, nên hai kênh không tranh nhau cùng một cổng bộ nhớ. Luồng AXI4-Stream nối trực tiếp giữa DMA và lõi AEAD, không có lớp bọc trung gian.
+MM2S chỉ đọc qua HP0 và S2MM chỉ ghi qua HP1, nên hai kênh không tranh chấp cùng một cổng bộ nhớ. Luồng AXI4-Stream nối trực tiếp giữa DMA và `aead_dma_0`.
 
-Mọi khối trong PL dùng chung `pl_clk0` (200 MHz): `maxihpm0_fpd_aclk`, `saxihp0_fpd_aclk`, `saxihp1_fpd_aclk`, `axi_smc_ctrl/aclk`, ba clock của `axi_dma_0` và `aead_dma_0/i_clk`. Reset của SmartConnect, DMA và `aead_dma_0/i_rst_n` đều lấy từ `rst_ps8_200M/peripheral_aresetn`.
+Mọi khối trong PL dùng chung `pl_clk0`: `maxihpm0_fpd_aclk`, `saxihp0_fpd_aclk`, `saxihp1_fpd_aclk`, `axi_smc_ctrl/aclk`, ba clock của `axi_dma_0` và `aead_dma_0/i_clk`. Reset của SmartConnect, DMA và `aead_dma_0/i_rst_n` đều lấy từ `rst_ps8_200M/peripheral_aresetn`.
 
 ## Bản đồ địa chỉ
 
@@ -53,7 +55,7 @@ Thanh ghi của lõi AEAD (offset byte từ `0xA000_0000`):
 | `0x10` đến `0x2C` | KEY0 đến KEY7 | Khóa 256 bit, 8 từ 32 bit |
 | `0x30` đến `0x38` | NONCE0 đến NONCE2 | Nonce 96 bit, 3 từ 32 bit |
 
-Testbench `dv/tb_aead_dma.v` kiểm tra START xóa các cờ STAT dính (DONE, AUTH_OK, ERR_FRAME) và BUSY lên 1 sau START.
+Testbench `dv/top/tb_aead_dma.v` kiểm tra START xóa các cờ STAT dính (`DONE`, `AUTH_OK`, `ERR_FRAME`) và `BUSY` lên 1 ngay sau START.
 
 Thanh ghi AXI-DMA Simple Mode theo PG021 (offset byte từ `0xA001_0000`, host dùng chỉ số từ 32 bit):
 
@@ -83,35 +85,40 @@ Các mặt nạ bit mà host dùng:
 
 ## Kết quả implementation toàn SoC
 
-Chạy `vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl` trên `xck26-sfvc784-2LV-c` với xung nhịp 200 MHz cho kết quả post-route sau:
+Cả hai cấu hình 250 MHz và 300 MHz đều đóng timing post-route trên `xck26-sfvc784-2LV-c`:
 
-| Chỉ tiêu | Giá trị |
-|---|---|
-| WNS (setup) | +0.932 ns |
-| WHS (hold) | +0.010 ns |
-| CLB | 2,809 (19.19%) |
-| LUT | 15,484 (13.22%) |
-| FF | 18,130 (7.74%) |
-| DSP48E2 | 64 (5.13%) |
-| BRAM Tile | 17 (11.81%) |
-| URAM | 0 |
+| Chỉ tiêu | 250 MHz (`4.000 ns`) | 300 MHz (`3.333 ns`, BD `299.997 MHz`) |
+|---|---|---|
+| WNS (setup) | +0.137 ns | +0.036 ns |
+| WHS (hold) | +0.010 ns | +0.010 ns |
+| CLB | 2,760 (18.85%) | 2,710 (18.51%) |
+| LUT | 14,734 (12.58%) | 14,759 (12.60%) |
+| FF | 20,828 (8.89%) | 20,842 (8.90%) |
+| DSP48E2 | 40 (3.21%) | 40 (3.21%) |
+| BRAM Tile toàn hệ thống | 17 (11.81%) | 17 (11.81%) |
+| BRAM trong lõi AEAD | 0 (0.00%) | 0 (0.00%) |
+| URAM | 0 (0.00%) | 0 (0.00%) |
 
-Đây là số liệu của cả SoC (phần PL gồm DMA, SmartConnect và lõi AEAD), khác với bảng OOC của riêng lõi trong [docs/benchmarks/README.md](../benchmarks/README.md).
+Đây là số liệu của cả SoC (phần PL gồm DMA, SmartConnect và `aead_top_dsp`); 17 BRAM Tile (16 `RAMB36E2` và 2 `RAMB18E2`) thuộc về `axi_dma_0` và interconnect. Số liệu OOC của riêng hai lõi nằm trong [docs/benchmarks/README.md](../benchmarks/README.md).
 
 ## Dựng bitstream
 
 Từ thư mục gốc của repository:
 
 ```sh
+# Chỉ dựng block design và wrapper (mặc định 250 MHz)
 vivado -mode batch -source vivado/kv260_dma_bd.tcl
-vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl
+
+# Chạy synthesis, implementation và write_bitstream ở 250 MHz hoặc 300 MHz
+vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 250
+vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 300
 ```
 
-Lệnh thứ nhất tạo project `vivado/kv260_dma/`, dựng block design, kiểm tra hợp lệ và sinh wrapper `SOC_top_wrapper`. Lệnh thứ hai (đối số `impl`) chạy thêm `synth_1` và `impl_1` đến bước `write_bitstream` với 4 job, rồi ghi `utilization.rpt` và `timing_summary.rpt` vào `build/kv260_impl/`. Khi xong, script in một dòng `KV260_IMPL_DONE wns_ns=... whs_ns=... bit=...`. Bitstream nằm ở `vivado/kv260_dma/kv260_dma.runs/impl_1/SOC_top_wrapper.bit` (7.5 MB trong lần đo).
+Cú pháp đầy đủ là `vivado -mode batch -source vivado/kv260_dma_bd.tcl [-tclargs impl ?target_mhz?]`. Khi có đối số `impl`, script chạy `synth_1` và `impl_1` đến bước `write_bitstream` với 4 job, ghi `clocks.rpt`, `utilization.rpt` và `timing_summary.rpt` vào `build/kv260_impl/`, rồi in dòng `KV260_IMPL_DONE wns_ns=... whs_ns=... bit=...`. Bitstream nằm ở `build/kv260_dma_project/kv260_dma.runs/impl_1/SOC_top_wrapper.bit`.
 
 ## Driver UIO trên Linux
 
-`software/aead_dma.c` chạy ở user space, điều khiển trực tiếp thanh ghi qua `mmap`, không dùng ngắt (IRQ bị tắt, host polling).
+`software/aead_dma.c` chạy ở user space, điều khiển trực tiếp thanh ghi qua `mmap`, không dùng ngắt (IRQ tắt, host polling).
 
 ### Ánh xạ bộ nhớ
 
@@ -126,7 +133,7 @@ Lệnh thứ nhất tạo project `vivado/kv260_dma/`, dựng block design, ki�
 
 ### Truy cập DDR
 
-`ddr_copy64()` chép dữ liệu theo từng từ 64 bit (`uint64_t` volatile, phía host đọc ghi qua `memcpy`), phần dư chép từng byte. Khi ghi vào DDR, hàm xóa về 0 các byte từ `n` đến biên 16 byte kế tiếp. Với vùng nhớ `O_SYNC` trên ARM64, vòng lặp byte sẽ chậm nên hàm dùng từ 64 bit cho phần lớn dữ liệu.
+`ddr_copy64()` chép dữ liệu theo từng từ 64 bit (`uint64_t` volatile, phía host đọc ghi qua `memcpy`), phần dư chép từng byte. Khi ghi vào DDR, hàm xóa về 0 các byte từ `n` đến biên 16 byte kế tiếp. Với vùng nhớ `O_SYNC` trên ARM64, vòng lặp theo từng byte rất chậm nên hàm dùng từ 64 bit cho phần lớn dữ liệu.
 
 ### Vòng đời thanh ghi PG021
 
@@ -148,12 +155,12 @@ Sau `dma_start()`, `fpga_open()` ghi `CTRL_SOFT_RST` vào CTRL của lõi AEAD.
 
 `dma_stop()` chạy khi đóng thiết bị: ghi 0 vào `MM2S_CR` và `S2MM_CR` (RS = 0), rồi đợi cả hai kênh về HALTED (tối đa 1,000,000 lần đọc). Sau đó host gỡ hai vùng `mmap`.
 
-## Chạy trên KV260
+## Chạy và đo trên KV260 thật
 
 Các bước sau giả định board đã chạy Linux với hai thiết bị UIO `MY_IP` và `ddr_high` như trên.
 
-1. Nạp bitstream qua FPGA Manager. Sao `SOC_top_wrapper.bit` vào `/lib/firmware` ở dạng kernel chấp nhận, rồi ghi tên file vào `/sys/class/fpga_manager/fpga0/firmware`. Repository không chứa bước chuyển đổi định dạng này.
-2. Kiểm tra `pl_clk0` ở 200 MHz, giá trị block design cấu hình. Lần đo bên dưới ghi `fclk0/set_rate` là 199,999,998 Hz.
+1. Nạp bitstream qua FPGA Manager. Chép bitstream đã chuyển sang định dạng kernel chấp nhận vào `/lib/firmware`, rồi ghi tên file vào `/sys/class/fpga_manager/fpga0/firmware`.
+2. Đặt xung nhịp `fclk0` qua `/sys/bus/platform/devices/fclk0/set_rate`. Trên Linux chạy trên board `SMK-K26 Rev1/B/A`, `iopll` chạy ở `999,999,990 Hz`, nên bộ chia 4 cho `249,999,998 Hz` (250 MHz, nằm an toàn dưới giới hạn STA 300 MHz), còn bộ chia 3 sẽ đẩy lên 333.3 MHz (vượt giới hạn STA 300 MHz).
 3. Biên dịch driver:
 
    ```sh
@@ -166,7 +173,7 @@ Các bước sau giả định board đã chạy Linux với hai thiết bị UI
    sudo ./aead_dma
    ```
 
-   Chương trình chạy vector RFC 8439 §2.8.2 (key `0x80` đến `0x9f`, AAD 12 byte, thẻ mong đợi `1ae10b594f09e26a7e902ecbd0600691`) qua ba phiên: mã hóa và so khớp thẻ, giải mã và so khớp plaintext với AUTH_OK = 1, rồi đảo bit 0 của byte đầu tiên của thẻ và yêu cầu AUTH_OK = 0. Chương trình in một dòng và trả mã thoát 0 nếu cả ba đạt, 1 nếu có phiên nào hỏng.
+   Chương trình chạy vector RFC 8439 §2.8.2 (key `0x80` đến `0x9f`, AAD 12 byte, thẻ mong đợi `1ae10b594f09e26a7e902ecbd0600691`) qua ba phiên: mã hóa và so khớp thẻ, giải mã và so khớp plaintext với `AUTH_OK = 1`, rồi đảo bit 0 của byte đầu tiên của thẻ và yêu cầu `AUTH_OK = 0`.
 
 5. Chạy benchmark:
 
@@ -176,9 +183,9 @@ Các bước sau giả định board đã chạy Linux với hai thiết bị UI
 
    `iters` mặc định là 1000. Mỗi vòng mã hóa một message với AAD 16 byte và payload `<bytes>` byte, rồi in thời gian tổng cùng tốc độ tính bằng `pl_len * iters / (thời gian * 1e6)` MB/s (1 MB = 10^6 byte). Thời gian đo gồm cả chi phí MMIO và polling của mỗi vòng. Payload lớn nhất mà bộ đệm 1 MB cho phép là 1,048,560 byte.
 
-## Kết quả đo trên KV260
+### Kết quả đo trên KV260 ở 250 MHz
 
-Board: Kria KV260 (`xck26-sfvc784-2LV-c`), bitstream `SOC_top_wrapper.bit`, 200 MHz. Kiểm tra chức năng in:
+Board: Kria KV260 (`SMK-K26 Rev1/B/A`, `xck26-sfvc784-2LV-c`), xung nhịp thực tế `fclk0 = 249,999,998 Hz`. Kiểm tra chức năng và round-trip cho cả 8 kích thước (`64 B` đến `1,000,000 B`) đều PASS (khớp plaintext, `AUTH=1` và từ chối tamper) với 0 lỗi kernel:
 
 ```text
 RFC8439 Enc=PASS | Dec=PASS (AUTH=1) | Tamper=PASS
@@ -188,13 +195,13 @@ Benchmark (`sudo ./aead_dma <pl_len> <iters>`, AAD 16 byte, mã hóa):
 
 | `pl_len` (B) | `iters` | Thời gian (ms) | MB/s | Gbps |
 |---:|---:|---:|---:|---:|
-| 64 | 2000 | 6.251 | 20.48 | 0.164 |
-| 256 | 2000 | 6.246 | 81.97 | 0.656 |
-| 1024 | 2000 | 7.690 | 266.33 | 2.131 |
-| 4096 | 2000 | 12.453 | 657.82 | 5.263 |
-| 16384 | 1000 | 11.342 | 1444.51 | 11.556 |
-| 65536 | 500 | 14.974 | 2188.38 | 17.507 |
-| 262144 | 200 | 21.325 | 2458.60 | 19.669 |
-| 1000000 | 100 | 39.544 | 2528.84 | 20.231 |
+| 64 | 2000 | 5.290 | 24.19 | 0.194 |
+| 256 | 2000 | 6.108 | 83.82 | 0.671 |
+| 1,024 | 1500 | 5.614 | 273.59 | 2.189 |
+| 4,096 | 1000 | 5.048 | 811.35 | 6.491 |
+| 16,384 | 500 | 4.478 | 1,829.19 | 14.634 |
+| 65,536 | 300 | 7.304 | 2,691.76 | 21.534 |
+| 262,144 | 150 | 13.587 | 2,894.13 | 23.153 |
+| 1,000,000 | 100 | 31.730 | 3,151.58 | 25.213 |
 
-Trần lý thuyết của lõi ở 200 MHz, với 1.25 chu kỳ cho mỗi 16 byte, là `128 x 200 MHz / 1.25 = 20.480 Gbps` (2,560.00 MB/s). Điểm đo 1,000,000 byte đạt 2,528.84 MB/s, tức 98.8% trần này. Với message ngắn, thời gian mỗi vòng gần như không đổi (khoảng 3.1 µs cho 64 byte và 256 byte), nên tốc độ bị chi phí truy cập MMIO của host chi phối, và chỉ tiến gần trần khi payload đủ lớn để chi phí cố định đó được chia ra.
+Trần lý thuyết của lõi ở 250 MHz (1.25 chu kỳ / 16 B) là `128 x 250 MHz / 1.25 = 25.600 Gbps` (3,200.00 MB/s). Điểm đo 1,000,000 byte đạt 3,151.58 MB/s (25.213 Gbps), bằng 98.5% trần này. Với message ngắn, thời gian mỗi vòng khoảng 2.6 µs đến 3.1 µs nên tốc độ bị chi phí MMIO và polling của host chi phối, rồi tiến sát trần khi payload tăng lên.
