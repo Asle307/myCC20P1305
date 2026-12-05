@@ -1,9 +1,7 @@
 `default_nettype none
 
 (* use_dsp = "no" *)
-module aead_engine_nodsp #(
-    parameter USE_BRAM = 1
-) (
+module aead_engine_nodsp (
     input  wire         i_clk,
     input  wire         i_rst_n,
 
@@ -92,7 +90,7 @@ module aead_engine_nodsp #(
         .o_data (w_keystream), .o_valid (w_keystream_valid), .i_ready (w_keystream_ready)
     );
 
-    p1305_nodsp #(.USE_BRAM (USE_BRAM)) u_mac (
+    p1305_nodsp u_mac (
         .i_clk (i_clk), .i_rst_n (w_mac_reset_n),
         .i_otk ({w_keystream, r_otk_low}), .i_start (w_mac_start),
         .i_block (w_mac_block), .i_block_valid (w_mac_input || w_length_input),
@@ -246,4 +244,5 @@ module aead_engine_nodsp #(
         end
     end
 endmodule
+
 `default_nettype wire

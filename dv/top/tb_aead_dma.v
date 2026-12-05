@@ -2,8 +2,7 @@
 `default_nettype none
 
 module tb_aead_dma #(
-    parameter USE_DSP  = 1,
-    parameter USE_BRAM = 1
+    parameter USE_DSP = 1
 );
     localparam integer LP_CLK_PERIOD       = 10;
     localparam integer LP_MAX_BEATS        = 2048;
@@ -92,8 +91,7 @@ module tb_aead_dma #(
     real    r_cyc_per_16b;
 
     aead_dma #(
-        .USE_DSP  (USE_DSP),
-        .USE_BRAM (USE_BRAM)
+        .USE_DSP (USE_DSP)
     ) u_dut (
         .i_clk           (r_clk),
         .i_rst_n         (r_rst_n),
@@ -520,7 +518,7 @@ module tb_aead_dma #(
             r_total_errors = r_total_errors + 1;
         end
         if (r_total_errors == 0) begin
-            $display("ALL_TESTS_PASS: %0d cases, USE_DSP=%0d USE_BRAM=%0d", r_case_count, USE_DSP, USE_BRAM);
+            $display("ALL_TESTS_PASS: %0d cases, USE_DSP=%0d", r_case_count, USE_DSP);
         end
         else begin
             $display("TESTS_FAILED: %0d errors across %0d cases", r_total_errors, r_case_count);

@@ -1,8 +1,7 @@
 `default_nettype none
 
 module aead_dma #(
-    parameter USE_DSP = 1,
-    parameter USE_BRAM = 1
+    parameter USE_DSP = 1
 ) (
     (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axi:s_axis:m_axis, ASSOCIATED_RESET i_rst_n" *)
     input  wire         i_clk,
@@ -73,7 +72,7 @@ module aead_dma #(
 
     generate
         if (USE_DSP != 0) begin : g_dsp
-            aead_engine_dsp #(.USE_BRAM (USE_BRAM)) u_engine (
+            aead_engine_dsp u_engine (
                 .i_clk (i_clk), .i_rst_n (i_rst_n && !r_soft_reset),
                 .i_key (w_key), .i_nonce (w_nonce),
                 .i_aad_len (r_aad_len), .i_pl_len (r_pl_len),
@@ -87,7 +86,7 @@ module aead_dma #(
             );
         end
         else begin : g_nodsp
-            aead_engine_nodsp #(.USE_BRAM (USE_BRAM)) u_engine (
+            aead_engine_nodsp u_engine (
                 .i_clk (i_clk), .i_rst_n (i_rst_n && !r_soft_reset),
                 .i_key (w_key), .i_nonce (w_nonce),
                 .i_aad_len (r_aad_len), .i_pl_len (r_pl_len),
