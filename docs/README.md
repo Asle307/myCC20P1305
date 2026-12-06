@@ -20,11 +20,13 @@ Thư mục `docs/` chứa đặc tả kiến trúc, kết quả benchmark trên 
 
 ## Tham khảo
 
-[references.md](references.md) liệt kê năm tài liệu tham khảo (bài báo và RFC) lưu trong `docs/references/`.
+[references.md](references.md) liệt kê năm tài liệu tham khảo (bài báo và RFC) lưu trong [docs/references/](references/). Chạy `make verify-refs` từ thư mục gốc để đối chiếu checksum của cả 5 tệp PDF với [reference-checksums.sha256](reference-checksums.sha256). Target nằm trong [Makefile](../Makefile).
 
 ## Kiểm tra và công cụ
 
 | Tài liệu | Nội dung |
 |---|---|
 | [dv/README.md](../dv/README.md) | Cấu trúc 4 thư mục kiểm chứng, 3 unit testbench, bộ 103 case DMA và cách chạy mô phỏng |
-| [script/README.md](../script/README.md) | Hướng dẫn dùng `run_sim.py`, `run_vivado_kv260.py`, `vivado_ooc_impl.tcl`, `aead.py`, `genvec.py` và `clean.py` |
+| [script/README.md](../script/README.md) | Chạy mô phỏng, điều phối Vivado OOC, sinh vector và dọn đầu ra |
+| [vivado/README.md](../vivado/README.md) | Dựng bitstream, chạy OOC và mở project trong Vivado GUI |
+| [software/README.md](../software/README.md) | Biên dịch host, chuẩn bị Linux UIO và kiểm tra trước khi đo |

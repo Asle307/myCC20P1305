@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Route the KV260 DSP and no-DSP AEAD cores out of context and publish closed results."""
+"""Route the KV260 AEAD cores via vivado/vivado_ooc_impl.tcl in batch mode."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TCL = ROOT / "script" / "vivado_ooc_impl.tcl"
+TCL = ROOT / "vivado" / "vivado_ooc_impl.tcl"
 PART = "xck26-sfvc784-2LV-c"
 BUILD = ROOT / "build" / "vivado_ooc" / PART
-CSV_PATH = ROOT / "docs" / "benchmarks" / "results.csv"
+CSV_PATH = BUILD.parent / "results.csv"
+PUBLISH_PATH = ROOT / "docs" / "benchmarks" / "results.csv"
 VARIANTS = {
     "dsp": {"top": "aead_top_dsp", "cycles": 1.25, "period": 3.333, "dsp": 40, "limit": 2},
     "nodsp": {"top": "aead_top_nodsp", "cycles": 10.0, "period": 3.333, "dsp": 0, "limit": 3},
@@ -266,11 +267,27 @@ def csv_row(summary: dict) -> dict:
     }
 
 
+def write_csv(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=CSV_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    print(f"Wrote {path.relative_to(ROOT)}", flush=True)
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog="Local CSV: build/vivado_ooc/results.csv.",
+    )
     parser.add_argument("--variant", choices=VARIANTS, help="run only this implementation variant")
     parser.add_argument("--period", type=float, help="override initial clock period in ns")
     parser.add_argument("--force", action="store_true", help="rerun even a cached CLOSED result")
+    parser.add_argument(
+        "--publish", action="store_true",
+        help="update docs/benchmarks/results.csv only if both variants close setup and hold "
+             "timing and meet resource limits",
+    )
     args = parser.parse_args()
     if args.period is not None:
         if not math.isfinite(args.period) or round(args.period, 3) <= 0:
@@ -278,6 +295,7 @@ def main() -> int:
         args.period = round(args.period, 3)
 
     rows = []
+    metrics_by_variant = {}
     failed = False
     for variant in VARIANTS:
         try:
@@ -293,17 +311,30 @@ def main() -> int:
                 summary = valid_cached(variant)
             if summary:
                 rows.append(csv_row(summary))
+                metrics_by_variant[variant] = summary["metrics"]
         except VivadoLicenseError as exc:
             print(f"[BLOCKED-LICENSE] {variant}: {exc}", file=sys.stderr, flush=True)
             return 2
         except (RuntimeError, OSError, ValueError, KeyError) as exc:
             print(f"[FAIL] {variant}: {exc}", file=sys.stderr, flush=True)
             failed = True
-    with CSV_PATH.open("w", newline="", encoding="utf-8") as output:
-        writer = csv.DictWriter(output, fieldnames=CSV_FIELDS, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(rows)
-    print(f"Wrote {CSV_PATH.relative_to(ROOT)}", flush=True)
+    write_csv(CSV_PATH, rows)
+    if args.publish:
+        errors = []
+        for variant in VARIANTS:
+            metrics = metrics_by_variant.get(variant)
+            if metrics is None:
+                errors.append(f"{variant}: no CLOSED result")
+                continue
+            if not (metrics["wns_ns"] >= 0.0 and metrics["whs_ns"] >= 0.0):
+                errors.append(f"{variant}: negative setup or hold slack "
+                              f"(WNS {metrics['wns_ns']:+g} ns, WHS {metrics['whs_ns']:+g} ns)")
+            if error := resource_error(metrics, variant):
+                errors.append(f"{variant}: {error}")
+        if errors:
+            print(f"[FAIL] --publish: {'; '.join(errors)}; tracked CSV unchanged", file=sys.stderr)
+            return 1
+        write_csv(PUBLISH_PATH, rows)
     return int(failed)
 
 

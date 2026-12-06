@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal KISS vector writer for dv/tb_aead.v."""
+"""Write manual dv/vectors/suite vectors, separate from script/run_sim.py's dv/vectors/dma_suite."""
 
 from __future__ import annotations
 

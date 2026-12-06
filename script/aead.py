@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal RFC 8439 ChaCha20-Poly1305 CLI + dv/vectors/suite exporter."""
+"""RFC 8439 CLI for manual dv/vectors/suite vectors, separate from script/run_sim.py's dv/vectors/dma_suite."""
 
 from __future__ import annotations
 

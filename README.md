@@ -2,7 +2,7 @@
 
 `myCC20P1305` là lõi mã hóa xác thực ChaCha20-Poly1305 theo RFC 8439, viết bằng Verilog-2001 và tối ưu riêng cho Kria KV260 (`xck26-sfvc784-2LV-c`). Lõi nhận và xuất dữ liệu qua AXI4-Stream 128 bit, còn khóa, nonce, độ dài AAD/payload và thanh ghi điều khiển đi qua AXI4-Lite 32 bit. Dự án tập trung vào hai biến thể 0-BRAM (`aead_top_dsp` và `aead_top_nodsp`); hỗ trợ 7-Series và các biến thể dùng BRAM đã được loại bỏ để giữ mã nguồn gọn và tối ưu trực tiếp cho kiến trúc UltraScale+.
 
-Cả hai biến thể đều đã qua kiểm chứng mô phỏng ở cấp khối và cấp hệ thống, triển khai Out-of-Context (OOC) bằng Vivado 2025.2, tích hợp toàn SoC AXI-DMA ở 250 MHz và 300 MHz, và đo thực tế trên board Kria KV260.
+Cả hai biến thể đã qua mô phỏng cấp khối và cấp hệ thống, rồi được triển khai Out-of-Context (OOC) bằng Vivado 2025.2. Bản `dsp` được tích hợp vào SoC AXI-DMA, đóng timing ở 250 MHz và 300 MHz, và được đo trên board KV260 ở 250 MHz.
 
 ## Hai biến thể 0-BRAM trên KV260
 
@@ -35,27 +35,22 @@ Block design [vivado/kv260_dma_bd.tcl](vivado/kv260_dma_bd.tcl) ghép trực ti�
 
 Trên board Kria KV260 thật (`SMK-K26 Rev1/B/A`), `iopll` của Linux đang chạy ở 999,999,990 Hz, nên phép đo chạy an toàn ở `fclk0 = 249,999,998 Hz` (bộ chia 4; bộ chia 3 cho 333.3 MHz sẽ vượt giới hạn STA 300 MHz). Kết quả đo bằng [software/aead_dma.c](software/aead_dma.c) đạt từ 0.194 Gbps ở payload 64 B lên tới 25.213 Gbps (3,151.58 MB/s) ở payload 1,000,000 B, đạt 98.5% trần lý thuyết 25.600 Gbps ở 250 MHz. Kiểm tra chức năng RFC 8439 và round-trip (plaintext, AUTH, từ chối tamper) cho cả 8 kích thước từ 64 B đến 1 MB đều PASS với 0 lỗi kernel. Chi tiết nằm trong [docs/benchmarks/README.md](docs/benchmarks/README.md) và [docs/architecture/kv260_dma.md](docs/architecture/kv260_dma.md).
 
-## Chạy mô phỏng và triển khai
+## Chạy nhanh
 
-Các lệnh dưới đây chạy từ thư mục gốc của repository. Script Python dùng môi trường `.venv` (xem [script/README.md](script/README.md)), các bước Vivado cần lệnh `vivado` trong `PATH`.
+Chạy từ thư mục gốc. Các lệnh nằm trong [Makefile](Makefile).
 
-```sh
-# Chạy 3 unit testbench và toàn bộ 103 case DMA cho cả dsp và nodsp
-.venv/bin/python3 script/run_sim.py --variant all
+| Lệnh | Công việc |
+|---|---|
+| `make help` | Liệt kê các target |
+| `make sim` | Chạy 3 unit testbench và 103 ca DMA cho mỗi biến thể; xem [cách cài công cụ và chạy mô phỏng](script/README.md) |
+| `make ooc` | Route riêng hai biến thể bằng Vivado và ghi CSV cục bộ |
+| `make bitstream` | Tạo bitstream KV260 ở 250 MHz; dùng `make bitstream MHZ=300` cho bản 300 MHz |
+| `make host` | Biên dịch `build/aead_dma` không cần `sudo` |
+| `make verify-refs` | Kiểm tra checksum của 5 tệp PDF tham khảo |
+| `make clean` | Dọn log, cache và dữ liệu mô phỏng tạm |
+| `make distclean` | Dọn thêm đầu ra có thể tạo lại trong `build/`, gồm project, bitstream và báo cáo |
 
-# Triển khai Vivado OOC cho cả 2 biến thể trên xck26-sfvc784-2LV-c
-.venv/bin/python3 script/run_vivado_kv260.py
-
-# Dựng block design KV260 và sinh bitstream (mặc định 250 MHz, tối đa 300 MHz)
-vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 250
-vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 300
-
-# Host Linux UIO trên KV260
-gcc -O2 -Wall -Wextra -o aead_dma software/aead_dma.c
-sudo ./aead_dma
-```
-
-`--variant` của `script/run_sim.py` nhận `dsp`, `nodsp` hoặc `all`. Lệnh `sudo ./aead_dma` chạy kiểm tra RFC 8439 (Enc, Dec, Tamper); để đo thông lượng, truyền thêm độ dài payload và số vòng lặp, ví dụ `sudo ./aead_dma 1000000 100`.
+Đóng Vivado trước khi dọn. Dùng `make clean DRY_RUN=1` hoặc `make distclean DRY_RUN=1` để xem trước danh sách sẽ xóa. Khi chạy trên KV260, làm theo [hướng dẫn host](software/README.md) để kiểm tra UIO, xung nhịp và vector RFC 8439 trước khi đo thông lượng.
 
 ## Cấu trúc thư mục
 
@@ -68,9 +63,9 @@ sudo ./aead_dma
 | `rtl/aead/` | `aead_ks_fifo.v`, `aead_engine_dsp.v`, `aead_engine_nodsp.v` |
 | `rtl/top/` | `aead_dma.v`, `aead_top_dsp.v`, `aead_top_nodsp.v` |
 | `dv/` | `chacha20/tb_chacha20.v`, `poly1305/tb_poly1305.v`, `aead/tb_aead_engine.v`, `top/tb_aead_dma.v`, `common/xilinx_sim_prims.v` ([dv/README.md](dv/README.md)) |
-| `script/` | `run_sim.py`, `run_vivado_kv260.py`, `vivado_ooc_impl.tcl`, `aead.py`, `genvec.py`, `clean.py` ([script/README.md](script/README.md)) |
-| `software/` | Host Linux UIO `aead_dma.c` cho KV260 |
-| `vivado/` | Block design KV260 `kv260_dma_bd.tcl` và project sinh ra |
+| `script/` | Script mô phỏng, chạy OOC, sinh vector và dọn đầu ra ([script/README.md](script/README.md)) |
+| `software/` | Chương trình host Linux UIO cho KV260 ([software/README.md](software/README.md)) |
+| `vivado/` | Tcl dựng block design và triển khai OOC; project sinh ra nằm trong `build/` ([vivado/README.md](vivado/README.md)) |
 | `docs/` | Đặc tả kiến trúc, benchmark và tài liệu tham khảo ([docs/README.md](docs/README.md)) |
 
 ## Tài liệu

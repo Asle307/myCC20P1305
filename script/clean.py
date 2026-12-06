@@ -47,7 +47,7 @@ def preserved(name):
 
 
 def project_product(root, relative, suffixes):
-    """A project output sits beside the XPR that gives it its basename."""
+    """Match ad-hoc Vivado project output beside its XPR under vivado/."""
     return any(
         relative.name.endswith(suffix)
         and (root / relative.parent / (relative.name[:-len(suffix)] + ".xpr")).is_file()

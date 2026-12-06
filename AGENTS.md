@@ -1,31 +1,41 @@
 # Repository guidance
 
-This project implements ChaCha20-Poly1305 in Verilog-2001. Use repository
-sources and their documented contracts as the basis for changes. Before
-changing a block, read `README.md`, its specification under
-`docs/architecture/`, the RTL and its testbench.
+## Scope
 
-## Configuration scope
+This guidance applies to `feat/aead-4variants-kiss-dma`. This branch implements
+ChaCha20-Poly1305 in Verilog-2001 for the Kria KV260 (`xck26-sfvc784-2LV-c`).
+The design carries packet data over 128-bit AXI4-Stream through DMA and uses
+32-bit AXI4-Lite for control. Both core variants use zero BRAM and zero URAM:
 
-The `main` branch owns the native core and the AXI4-Lite MMIO configuration.
-The peripheral top is `aead_axi4l`; AXI4-Lite carries both control and message
-words. Its bench is `dv/tb_aead_axi4l.v`, package is `vivado/ip_repo/aead_axi4l_1_0/`, board
-project is `vivado/kv260/kv260.xpr`, and host is `software/aead_uio.c`.
-Keep this tree self-contained for that transport. AXI4-Stream/DMA wrappers,
-packages, projects, hosts and guides belong to `axi4l-axi4s-dma`.
-The AXI4-Stream/DMA branch is developed separately; keep its transport-specific
-changes out of `main`. Preserve native contracts when changing the wrapper.
-Maintained HDL lives under `rtl/`; packaged HDL copies must match it.
+- `aead_top_dsp` (`dsp`) uses 40 DSP48E2 primitives.
+- `aead_top_nodsp` (`nodsp`) uses zero DSPs.
 
-## Source and documentation contracts
+`main` owns the legacy native/AXI4-Lite MMIO baseline. Do not change `main`
+from this branch or carry the AXI4-Stream/DMA-specific changes into it.
 
-- `docs/architecture/core_specification.md` defines native behavior, timing and verification requirements; `docs/architecture/vlsit_rtl_analysis.md` describes ports and hierarchy.
-- `docs/interfaces/aead_stream.md` defines the native word interface. Preserve its framing, word order and stall behavior.
-- `dv/README.md` describes native regression and custom fixtures. `script/README.md` describes fixture generation and repository tools.
-- `vivado/core/README.md` describes the native GUI project. `docs/figures/README.md` indexes editable diagrams and previews.
-- Read `docs/architecture/peripheral.md`, `docs/architecture/interface_analysis.md`, and `docs/interfaces/aead_axi4l.md` before changing the peripheral.
-- Use `dv/INTERFACE.md` for peripheral verification, the package and board READMEs for integration, and `software/README.md` for the host contract.
-- Interface references are recorded in `docs/interfaces/integration_references.md`.
+## Contracts and layout
+
+- Keep production HDL in the four KISS directories `rtl/{aead,chacha20,poly1305,top}/`.
+  Testbenches mirror them in `dv/{aead,chacha20,poly1305,top,common}/`, with
+  simulation-only Xilinx primitive models under `dv/common/`.
+- Before changing a block, read `README.md`, the relevant specification under
+  `docs/architecture/`, its RTL, and its testbench. Start with
+  `docs/architecture/core_specification.md` for the core and
+  `docs/architecture/kv260_dma.md` for the board design. Preserve packet
+  framing, byte order, backpressure behavior, register semantics, and cycle counts.
+- Use `dv/README.md` for regression, `script/README.md` for tools,
+  `vivado/README.md` for implementation, and `software/README.md` for the host.
+  The root `Makefile` is the entry point: `make help` lists `sim`, `ooc`,
+  `bitstream`, `host`, `verify-refs`, `clean`, and `distclean`.
+- `make sim` runs the unit benches and both DMA variants through
+  `script/run_sim.py`. Its fixtures in `dv/vectors/dma_suite/` are separate
+  from the manual `dv/vectors/suite/` fixtures used by `script/aead.py`
+  and `script/genvec.py`. After RTL changes, require the benches to PASS and
+  retain their cycle and handshake checks.
+- `make host` builds `software/aead_dma.c` into `build/aead_dma` without `sudo`.
+  `make verify-refs` checks the hashes of the five PDFs in `docs/references/`
+  against `docs/reference-checksums.sha256`. The bibliography is in
+  `docs/references.md`.
 
 ## RTL style
 
@@ -42,52 +52,49 @@ Maintained HDL lives under `rtl/`; packaged HDL copies must match it.
 - Keep FSM state names descriptive and datapath expressions visible near their registers. Comments should explain word order, arithmetic bounds, cycle boundaries, or handshake decisions.
 - For a style cleanup, preserve ports, state encodings, reset behavior, handshake timing, register stages, and cycle counts.
 
-## Validation and Vivado workflow
+## Vivado and KV260 validation
 
-Use the Vivado GUI project `vivado/core/core.xpr` and follow its README.
-Run behavioral simulation after RTL changes and require the final bench PASS.
-Keep the existing cycle and handshake checks; documented block latency is a
-design contract. On `main`, run the peripheral bench as well as native
-regression when shared RTL changes.
-
-Keep waveform presets under `dv/waves/`. Use `script/gen_vectors.py` for
-fixtures under `dv/vectors/`. Keep `dv/waves/gui.tcl` solely as the GUI
-waveform-selection hook. Do not add batch/CLI simulation or implementation
-runners, project-creation Tcl, or build Tcl unless requested. Maintain projects
-and IP packaging through the Vivado GUI. Use a separate Xvfb display for GUI
-automation.
-
-The native core project targets XC7V2000T-FLG1925-2 with out-of-context
-synthesis and implementation at 200 MHz. Keep its XDC limited to the standalone
-clock declaration. Board constraints belong to the integrating project.
-Generic-IP OOC results require at least +0.050 ns setup slack and nonnegative
-hold slack. Resource and Fmax claims require fresh Vivado implementation
-reports; simulation and readability changes do not establish implementation
-timing.
+- Run Vivado headless in batch mode with `DISPLAY` unset and the default
+  Vivado license configuration. Report license failures as blockers.
+- `make ooc` runs `script/run_vivado_kv260.py`, which invokes
+  `vivado/vivado_ooc_impl.tcl`. Normal runs write `build/vivado_ooc/results.csv`.
+  Use `make ooc OOC_ARGS=--publish` to update the tracked
+  `docs/benchmarks/results.csv`. Publication requires both `dsp` and `nodsp`
+  results with WNS and WHS each at least zero, DSP counts of 40 and 0
+  respectively, and zero RAMB36, RAMB18, and URAM for both. Result selection
+  retains the +0.050 ns setup margin and the 300 MHz DSP target gate.
+- `make bitstream` invokes `vivado/kv260_dma_bd.tcl` to generate the DSP board
+  project under `build/` and build the bitstream. The default clock is
+  250 MHz and the Tcl permits at most 300 MHz. Use `MHZ` to select the target.
+  Resource and frequency claims require fresh routed reports. Simulation and
+  out-of-context timing do not establish board timing.
+- Before board testing, verify that the measured `fclk0` is no higher than the
+  frequency at which the loaded bitstream closed setup and hold timing. Check
+  the actual clock rate, since divider rounding can exceed the requested rate.
+  Require the RFC 8439 encryption, decryption, and tamper checks to pass before
+  measuring throughput.
 
 ## Documentation
 
-Keep documentation in English. Architecture and interface specifications
-belong under `docs/`. Keep the root README and DV guides focused on using
-the current code. The cryptographic bibliography is limited to the eight
-PDFs under `docs/references/`, indexed by `docs/references.md`.
+Maintain user-facing documentation on this branch in Vietnamese: `README.md`,
+`docs/`, `dv/README.md`, `script/README.md`, `software/README.md`, and
+`vivado/README.md`. Follow `blader/humanizer` v3.0. Do not use em dashes or en
+dashes in prose. Keep `AGENTS.md` in English.
 
-Follow the structure of the existing specifications: describe ports,
-clock/reset behavior, FSM transitions, timing and verification requirements
-from RTL and testbench evidence. Keep editable diagrams and SVG previews
-under `docs/figures/`; match hierarchy and transition conditions to RTL.
-Distinguish native handshakes from the standard AXI4-Lite interface. Update
-affected contracts and diagrams when behavior changes.
+Document ports, clock/reset behavior, FSM transitions, timing, and verification
+requirements from RTL and testbench evidence. Keep editable diagrams and SVG
+previews under `docs/figures/`; match the hierarchy and transition conditions to
+the RTL. Distinguish internal handshakes from AXI4-Lite control and AXI4-Stream
+data. Update affected contracts and diagrams when behavior changes.
 
 ## Generated output and cleanup
 
-Keep generated logs, caches, simulation output and implementation products
-untracked. Retain source, fixtures, waveform presets, GUI projects,
-specifications and reference papers; do not add report archives or measurement
-bundles unless requested.
+Keep generated logs, caches, simulation output, and implementation products
+untracked. Keep source, fixtures, specifications, and reference papers. Do not
+add report archives or measurement bundles unless requested.
 
 Close Vivado before cleanup. Use `make clean DRY_RUN=1` to preview transient
 cleanup and `make clean` to apply it. `make distclean` also removes rebuildable
-implementation products; preview it with `DRY_RUN=1`. Preserve tracked files,
-vectors/captures, `.venv/` and separately exported `artifacts/`. Use the
-repository cleanup targets rather than broad `git clean` commands.
+implementation products, including `build/`; preview it first with
+`make distclean DRY_RUN=1`. Preserve tracked files, vectors/captures, `.venv/`,
+and separately exported `artifacts/`. Never use broad `git clean` commands.

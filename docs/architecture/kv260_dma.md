@@ -103,18 +103,14 @@ Cả hai cấu hình 250 MHz và 300 MHz đều đóng timing post-route trên `
 
 ## Dựng bitstream
 
-Từ thư mục gốc của repository:
+Từ thư mục gốc, chọn cấu hình đã đóng timing:
 
 ```sh
-# Chỉ dựng block design và wrapper (mặc định 250 MHz)
-vivado -mode batch -source vivado/kv260_dma_bd.tcl
-
-# Chạy synthesis, implementation và write_bitstream ở 250 MHz hoặc 300 MHz
-vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 250
-vivado -mode batch -source vivado/kv260_dma_bd.tcl -tclargs impl 300
+make bitstream          # 250 MHz mặc định
+make bitstream MHZ=300
 ```
 
-Cú pháp đầy đủ là `vivado -mode batch -source vivado/kv260_dma_bd.tcl [-tclargs impl ?target_mhz?]`. Khi có đối số `impl`, script chạy `synth_1` và `impl_1` đến bước `write_bitstream` với 4 job, ghi `clocks.rpt`, `utilization.rpt` và `timing_summary.rpt` vào `build/kv260_impl/`, rồi in dòng `KV260_IMPL_DONE wns_ns=... whs_ns=... bit=...`. Bitstream nằm ở `build/kv260_dma_project/kv260_dma.runs/impl_1/SOC_top_wrapper.bit`.
+`make bitstream` gọi Tcl để dựng block design, chạy `synth_1` và `impl_1` đến bước `write_bitstream` với 4 job. Script ghi `clocks.rpt`, `utilization.rpt` và `timing_summary.rpt` vào `build/kv260_impl/`, rồi in dòng `KV260_IMPL_DONE wns_ns=... whs_ns=... bit=...`. Bitstream nằm ở `build/kv260_dma_project/kv260_dma.runs/impl_1/SOC_top_wrapper.bit`. Xem [hướng dẫn Vivado](../../vivado/README.md) để chỉ tạo block design hoặc mở project trong GUI.
 
 ## Driver UIO trên Linux
 
@@ -157,31 +153,31 @@ Sau `dma_start()`, `fpga_open()` ghi `CTRL_SOFT_RST` vào CTRL của lõi AEAD.
 
 ## Chạy và đo trên KV260 thật
 
-Các bước sau giả định board đã chạy Linux với hai thiết bị UIO `MY_IP` và `ddr_high` như trên.
+Các bước sau giả định board đã chạy Linux với hai thiết bị UIO `MY_IP` và `ddr_high` như trên. Xem [hướng dẫn host](../../software/README.md) để chuẩn bị quyền truy cập UIO và kiểm tra trước khi đo.
 
 1. Nạp bitstream qua FPGA Manager. Chép bitstream đã chuyển sang định dạng kernel chấp nhận vào `/lib/firmware`, rồi ghi tên file vào `/sys/class/fpga_manager/fpga0/firmware`.
 2. Đặt xung nhịp `fclk0` qua `/sys/bus/platform/devices/fclk0/set_rate`. Trên Linux chạy trên board `SMK-K26 Rev1/B/A`, `iopll` chạy ở `999,999,990 Hz`, nên bộ chia 4 cho `249,999,998 Hz` (250 MHz, nằm an toàn dưới giới hạn STA 300 MHz), còn bộ chia 3 sẽ đẩy lên 333.3 MHz (vượt giới hạn STA 300 MHz).
-3. Biên dịch driver:
+3. Biên dịch chương trình host từ thư mục gốc, không cần `sudo`:
 
    ```sh
-   gcc -O2 -Wall -Wextra -o aead_dma software/aead_dma.c
+   make host
    ```
 
 4. Chạy kiểm tra chức năng:
 
    ```sh
-   sudo ./aead_dma
+   sudo ./build/aead_dma
    ```
 
    Chương trình chạy vector RFC 8439 §2.8.2 (key `0x80` đến `0x9f`, AAD 12 byte, thẻ mong đợi `1ae10b594f09e26a7e902ecbd0600691`) qua ba phiên: mã hóa và so khớp thẻ, giải mã và so khớp plaintext với `AUTH_OK = 1`, rồi đảo bit 0 của byte đầu tiên của thẻ và yêu cầu `AUTH_OK = 0`.
 
-5. Chạy benchmark:
+5. Chỉ chạy benchmark khi cả ba phép kiểm tra ở bước 4 đều đạt. Ví dụ:
 
    ```sh
-   sudo ./aead_dma <bytes> [iters]
+   sudo ./build/aead_dma 1000000 100
    ```
 
-   `iters` mặc định là 1000. Mỗi vòng mã hóa một message với AAD 16 byte và payload `<bytes>` byte, rồi in thời gian tổng cùng tốc độ tính bằng `pl_len * iters / (thời gian * 1e6)` MB/s (1 MB = 10^6 byte). Thời gian đo gồm cả chi phí MMIO và polling của mỗi vòng. Payload lớn nhất mà bộ đệm 1 MB cho phép là 1,048,560 byte.
+   `iters` mặc định là 1000. Mỗi vòng mã hóa một message với AAD 16 byte và payload có độ dài đã truyền ở đối số đầu (tính bằng byte), rồi in thời gian tổng cùng tốc độ tính bằng `pl_len * iters / (thời gian * 1e6)` MB/s (1 MB = 10^6 byte). Thời gian đo gồm cả chi phí MMIO và polling của mỗi vòng. Payload lớn nhất mà bộ đệm 1 MB cho phép là 1,048,560 byte.
 
 ### Kết quả đo trên KV260 ở 250 MHz
 
@@ -191,7 +187,7 @@ Board: Kria KV260 (`SMK-K26 Rev1/B/A`, `xck26-sfvc784-2LV-c`), xung nhịp thự
 RFC8439 Enc=PASS | Dec=PASS (AUTH=1) | Tamper=PASS
 ```
 
-Benchmark (`sudo ./aead_dma <pl_len> <iters>`, AAD 16 byte, mã hóa):
+Benchmark (`sudo ./build/aead_dma <pl_len> <iters>`, AAD 16 byte, mã hóa):
 
 | `pl_len` (B) | `iters` | Thời gian (ms) | MB/s | Gbps |
 |---:|---:|---:|---:|---:|

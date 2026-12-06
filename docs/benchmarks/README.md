@@ -4,11 +4,19 @@ Tài liệu này tổng hợp kết quả triển khai Out-of-Context (OOC) củ
 
 ## Phương pháp đo OOC
 
-Mỗi biến thể được triển khai bằng Vivado 2025.2 ở chế độ non-project qua [script/vivado_ooc_impl.tcl](../../script/vivado_ooc_impl.tcl): `synth_design -mode out_of_context`, tiếp theo là `opt_design`, `place_design`, `phys_opt_design` và `route_design`. Script [script/run_vivado_kv260.py](../../script/run_vivado_kv260.py) điều phối quá trình chạy trên `xck26-sfvc784-2LV-c` với chu kỳ khởi đầu 3.333 ns (300.030 MHz) và kiểm tra đồng thời điều kiện đóng timing lẫn ràng buộc tài nguyên:
+Từ thư mục gốc, `make ooc` gọi [script/run_vivado_kv260.py](../../script/run_vivado_kv260.py). Script dùng Vivado 2025.2 và [vivado/vivado_ooc_impl.tcl](../../vivado/vivado_ooc_impl.tcl) để chạy `synth_design -mode out_of_context`, `opt_design`, `place_design`, `phys_opt_design` rồi `route_design` trên `xck26-sfvc784-2LV-c`. Chu kỳ khởi đầu là 3.333 ns (300.030 MHz). Điều kiện để chọn kết quả:
 
 - Sau route phải đạt `WNS >= +0.050 ns` và `WHS >= 0.000 ns`.
 - Biến thể `dsp` phải đạt đúng `40 DSP48E2`, `0 RAMB36`, `0 RAMB18`, `0 URAM` (cờ `-max_bram 0 -max_uram 0`) và đóng ở mức từ 300 MHz trở lên.
 - Biến thể `nodsp` phải đạt đúng `0 DSP`, `0 RAMB36`, `0 RAMB18`, `0 URAM` (cờ `-max_dsp 0 -max_bram 0 -max_uram 0`).
+
+Mặc định, script chỉ ghi kết quả đạt vào `build/vivado_ooc/results.csv`. Để cập nhật [CSV được Git theo dõi](results.csv), chạy:
+
+```sh
+make ooc OOC_ARGS=--publish
+```
+
+Với `--publish`, cả `dsp` và `nodsp` phải có kết quả `CLOSED` theo điều kiện trên. Trước khi ghi CSV, script kiểm tra lại WNS và WHS không âm, cùng số DSP, RAMB36, RAMB18 và URAM của từng biến thể. Nếu thiếu kết quả hoặc không đạt kiểm tra, CSV trong `docs/benchmarks/` giữ nguyên.
 
 Thông lượng tính trực tiếp từ xung nhịp đã đóng (`Target_MHz`):
 
@@ -18,10 +26,12 @@ Giá trị `Fmax_est = 1000 / (chu kỳ - WNS)` lấy từ `summary.json` của 
 
 ## Kết quả post-route OOC
 
+Cột `Report_Dir` trong [results.csv](results.csv) ghi các thư mục báo cáo của lượt đo gốc. Các tệp dưới `build/` là đầu ra cục bộ, không nằm trong Git. Mỗi thư mục OOC có `utilization.rpt`, `utilization_hier.rpt`, `timing_summary.rpt`, `timing_paths.rpt` và `metrics.txt`.
+
 | Biến thể | Top RTL | CLB | LUT | LUTRAM | FF | RAMB36 | RAMB18 | DSP48E2 | URAM | Target MHz | WNS ns | WHS ns | Fmax ước lượng (MHz) | Chu kỳ / 16 B | Thông lượng (Gbps) | Mbps / CLB | Báo cáo |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| `dsp` | `aead_top_dsp` | 2,331 | 11,524 | 382 | 16,252 | 0 | 0 | 40 | 0 | 300.030 | +0.188 | +0.064 | 317.965 | 1.25 | 30.723 | 13.180 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/metrics.txt) |
-| `nodsp` | `aead_top_nodsp` | 1,455 | 6,382 | 260 | 6,637 | 0 | 0 | 0 | 0 | 235.960 | +0.112 | +0.043 | 242.365 | 10.00 | 3.020 | 2.076 | [utilization](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/utilization.rpt), [utilization_hier](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/utilization_hier.rpt), [timing_summary](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/timing_summary.rpt), [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/timing_paths.rpt), [metrics](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/metrics.txt) |
+| `dsp` | `aead_top_dsp` | 2,331 | 11,524 | 382 | 16,252 | 0 | 0 | 40 | 0 | 300.030 | +0.188 | +0.064 | 317.965 | 1.25 | 30.723 | 13.180 | `build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/` |
+| `nodsp` | `aead_top_nodsp` | 1,455 | 6,382 | 260 | 6,637 | 0 | 0 | 0 | 0 | 235.960 | +0.112 | +0.043 | 242.365 | 10.00 | 3.020 | 2.076 | `build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/` |
 
 Nhờ chuyển bộ nhân Poly1305 sang mảng 5x8 radix `2^17` khai thác cổng `27s x 18s` của `DSP48E2`, `aead_top_dsp` giảm từ 64 DSP xuống 40 DSP nhưng vẫn tăng thông lượng lên 30.723 Gbps ở 300.030 MHz. Hiệu suất trên mỗi DSP đạt `30.723 / 40 = 0.768 Gbps/DSP`, cao hơn mức `0.458 Gbps/DSP` của cấu hình 64 DSP trước đây. Với `aead_top_nodsp`, toàn bộ lõi không dùng DSP hay BRAM, chiếm 1,455 CLB và đạt 3.020 Gbps ở 235.960 MHz.
 
@@ -33,8 +43,8 @@ So với số liệu tham chiếu trong [tài liệu tham khảo](../references.
 
 | Biến thể | Chu kỳ (ns) | WNS (ns) | Điểm đầu | Điểm cuối | Trễ đường dữ liệu (ns) | Báo cáo |
 |---|---:|---:|---|---|---:|---|
-| `dsp` | 3.333 | +0.188 | `u_dma/g_dsp.u_engine/r_state_reg[0]/C` | `u_dma/g_dsp.u_engine/u_chacha/g_round[1].g_later.u_round/g_qr[2].u_qr/g_s4.r3_c_reg[7]/CE` | 3.017 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/dsp/attempt_01_T3.333ns_1/timing_paths.rpt) |
-| `nodsp` | 4.238 | +0.112 | `u_dma/g_nodsp.u_engine/u_cipher/r_issue_reg[2]_rep__0/C` | `u_dma/g_nodsp.u_engine/u_cipher/g_qr[1].u_qr/g_s2.r_b_reg[11]/D` | 4.123 | [timing_paths](../../build/vivado_ooc/xck26-sfvc784-2LV-c/nodsp/attempt_02_T4.238ns/timing_paths.rpt) |
+| `dsp` | 3.333 | +0.188 | `u_dma/g_dsp.u_engine/r_state_reg[0]/C` | `u_dma/g_dsp.u_engine/u_chacha/g_round[1].g_later.u_round/g_qr[2].u_qr/g_s4.r3_c_reg[7]/CE` | 3.017 | `timing_paths.rpt` |
+| `nodsp` | 4.238 | +0.112 | `u_dma/g_nodsp.u_engine/u_cipher/r_issue_reg[2]_rep__0/C` | `u_dma/g_nodsp.u_engine/u_cipher/g_qr[1].u_qr/g_s2.r_b_reg[11]/D` | 4.123 | `timing_paths.rpt` |
 
 ## Kết quả toàn SoC trên KV260 (250 MHz và 300 MHz)
 
@@ -52,7 +62,7 @@ Block design [vivado/kv260_dma_bd.tcl](../../vivado/kv260_dma_bd.tcl) tích hợ
 | BRAM Tile toàn hệ thống | 17 (11.81%) | 17 (11.81%) |
 | BRAM trong lõi AEAD (`aead_dma_0`) | 0 (0.00%) | 0 (0.00%) |
 | URAM | 0 (0.00%) | 0 (0.00%) |
-| Báo cáo | [clocks](../../build/kv260_impl_250mhz/clocks.rpt), [timing](../../build/kv260_impl_250mhz/timing_summary.rpt), [utilization](../../build/kv260_impl_250mhz/utilization.rpt) | [clocks](../../build/kv260_impl/clocks.rpt), [timing](../../build/kv260_impl/timing_summary.rpt), [utilization](../../build/kv260_impl/utilization.rpt), [aead_core](../../build/kv260_impl/aead_core_utilization.rpt) |
+| Báo cáo | `build/kv260_impl_250mhz/clocks.rpt`, `build/kv260_impl_250mhz/timing_summary.rpt`, `build/kv260_impl_250mhz/utilization.rpt` | `build/kv260_impl/clocks.rpt`, `build/kv260_impl/timing_summary.rpt`, `build/kv260_impl/utilization.rpt`, `build/kv260_impl/aead_core_utilization.rpt` |
 
 Toàn bộ 17 BRAM Tile (16 `RAMB36E2` và 2 `RAMB18E2`) thuộc về `axi_dma_0` và hạ tầng interconnect của hệ thống; báo cáo tổng hợp riêng cho `SOC_top_aead_dma_0_0` xác nhận 0 BRAM và đúng 40 DSP48E2.
 
@@ -62,12 +72,12 @@ Phép đo thực hiện trên board Kria KV260 (`SMK-K26 Rev1/B/A`) với bitstr
 
 ### Kiểm tra chức năng và round-trip
 
-- Lệnh `sudo ./aead_dma` cho kết quả: `RFC8439 Enc=PASS | Dec=PASS (AUTH=1) | Tamper=PASS`.
+- Lệnh `sudo ./build/aead_dma` sau `make host` (xem [hướng dẫn host](../../software/README.md)) cho kết quả: `RFC8439 Enc=PASS | Dec=PASS (AUTH=1) | Tamper=PASS`.
 - Kiểm tra round-trip cho cả 8 kích thước (`64 B`, `256 B`, `1,024 B`, `4,096 B`, `16,384 B`, `65,536 B`, `262,144 B`, `1,000,000 B`) đều PASS ở cả ba tiêu chí: khớp plaintext, `AUTH=1` và từ chối bản tin bị sửa đổi (tamper), với 0 lỗi trong log kernel.
 
 ### Thông lượng đo thực tế ở 250 MHz
 
-Lệnh đo là `sudo ./aead_dma <pl_len> <iters>`, mã hóa với AAD 16 B. Trần lý thuyết của lõi ở 250 MHz (1.25 chu kỳ / 16 B) là `128 bit x 250 MHz / 1.25 = 25.600 Gbps` (3,200.00 MB/s).
+Lệnh đo là `sudo ./build/aead_dma <pl_len> <iters>`, mã hóa với AAD 16 B. Trần lý thuyết của lõi ở 250 MHz (1.25 chu kỳ / 16 B) là `128 bit x 250 MHz / 1.25 = 25.600 Gbps` (3,200.00 MB/s).
 
 | Payload (B) | Số vòng lặp | Thời gian (ms) | MB/s | Gbps |
 |---:|---:|---:|---:|---:|

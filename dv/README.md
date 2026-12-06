@@ -25,10 +25,15 @@ Hai biến thể kiểm chứng ở cấp `tb_aead_dma`:
 
 ## Chạy mô phỏng
 
-Từ thư mục gốc của repository, với `iverilog` và `vvp` có trong `PATH`:
+Chạy `make sim` từ thư mục gốc để chạy đủ ba unit testbench, sinh manifest và kiểm tra cả `dsp` lẫn `nodsp`. Cần `iverilog` và `vvp` trong `PATH` cùng Python có cài `cryptography`.
 
 ```sh
-.venv/bin/python3 script/run_sim.py                 # chạy 3 unit TB, sinh manifest, chạy dsp và nodsp
+make sim
+```
+
+Để chạy một phần bộ kiểm thử, gọi trực tiếp script:
+
+```sh
 .venv/bin/python3 script/run_sim.py --variant dsp   # chỉ chạy DMA cho biến thể dsp
 .venv/bin/python3 script/run_sim.py --skip-unit     # bỏ qua 3 unit TB, chỉ chạy DMA
 .venv/bin/python3 script/run_sim.py --gen-only      # chỉ chạy unit TB và sinh manifest
@@ -36,9 +41,10 @@ Từ thư mục gốc của repository, với `iverilog` và `vvp` có trong `PA
 
 Một biến thể DMA đạt khi `vvp` thoát với mã 0 và đầu ra có chuỗi `ALL_TESTS_PASS`. Nếu có lỗi, testbench in `TESTS_FAILED: <n> errors across <m> cases` cùng các dòng `FAIL ...` mô tả beat hoặc kiểm tra bị hỏng. Script trả mã thoát 0 chỉ khi mọi unit testbench và biến thể được chọn đều đạt.
 
-Để biên dịch và chạy tay `tb_aead_dma` cho biến thể `dsp` (`USE_DSP=1`):
+Để biên dịch và chạy tay `tb_aead_dma` cho biến thể `dsp` (`USE_DSP=1`), trước hết sinh manifest rồi chạy:
 
 ```sh
+.venv/bin/python3 script/run_sim.py --skip-unit --gen-only
 iverilog -g2001 -Wall -s tb_aead_dma -Ptb_aead_dma.USE_DSP=1 \
     -o dv/vectors/dma_suite/build/dsp.vvp \
     rtl/chacha20/*.v rtl/poly1305/*.v rtl/aead/*.v rtl/top/*.v \

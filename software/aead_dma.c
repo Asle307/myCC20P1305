@@ -3,7 +3,7 @@
  * Direct MMIO control of AXI-DMA Simple Mode registers (PG021):
  *   Reset -> Clear IRQ -> Run (RS=1) -> Config SA/DA/LEN -> Poll SR/ERR -> Stop (RS=0)
  *
- * Build : gcc -O2 -Wall -Wextra -o aead_dma software/aead_dma.c
+ * Build : make host (builds build/aead_dma)
  * Test  : sudo ./aead_dma                 (RFC 8439 §2.8.2 Enc -> Dec -> Tamper)
  * Bench : sudo ./aead_dma <bytes> [iters] (Throughput in MB/s & Gbps)
  */

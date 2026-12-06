@@ -17,8 +17,8 @@ webtalk*
 hs_err_pid*
 clockInfo.txt
 
-# Rebuildable Vivado project output. Keep project sources, constraints,
-# packaged IP, block designs and saved GUI project files.
+# vivado/ holds Tcl sources; scripted Vivado projects live in /build/.
+# Ignore generated output from ad-hoc GUI projects opened under vivado/.
 /vivado/**/*.cache/
 /vivado/**/*.hw/
 /vivado/**/*.sim/
