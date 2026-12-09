@@ -2,7 +2,8 @@
 `default_nettype none
 
 module tb_aead_dma #(
-    parameter USE_DSP = 1
+    parameter USE_DSP = 1,
+    parameter FAULT_STALL_MODE = 0
 );
     localparam integer LP_CLK_PERIOD       = 10;
     localparam integer LP_MAX_BEATS        = 2048;
@@ -44,6 +45,11 @@ module tb_aead_dma #(
     wire         w_m_axis_tvalid;
     reg          r_m_axis_tready;
     wire         w_m_axis_tlast;
+    wire         w_mon_tvalid;
+    wire [127:0] w_mon_tdata;
+    wire [15:0]  w_mon_tkeep;
+    wire         w_mon_tlast;
+    wire         w_inject_fault;
 
     reg  [127:0] r_in_data [0:LP_MAX_BEATS-1];
     reg  [ 15:0] r_in_keep [0:LP_MAX_BEATS-1];
@@ -60,6 +66,8 @@ module tb_aead_dma #(
     reg  [ 15:0] r_prev_keep;
     reg          r_prev_last;
     reg          r_prev_stalled;
+    reg [8*128-1:0] r_only_case;
+    reg          r_fault_injected;
     reg  [ 31:0] r_prng;
 
     integer fd;
@@ -79,6 +87,7 @@ module tb_aead_dma #(
     integer r_case_errors;
     integer r_total_errors;
     integer r_case_count;
+    integer r_stall_checks;
     integer r_cycle_total;
     integer r_case_start_cycle;
     integer r_stream_start_cycle;
@@ -123,6 +132,14 @@ module tb_aead_dma #(
         .m_axis_tready   (r_m_axis_tready),
         .m_axis_tlast    (w_m_axis_tlast)
     );
+
+    assign w_inject_fault = (FAULT_STALL_MODE != 0) && r_prev_stalled && !r_fault_injected;
+    assign w_mon_tvalid = (w_inject_fault && FAULT_STALL_MODE == 3) ? 1'b0 : w_m_axis_tvalid;
+    assign w_mon_tdata = (w_inject_fault && FAULT_STALL_MODE == 1) ?
+                         (w_m_axis_tdata ^ 128'd1) : w_m_axis_tdata;
+    assign w_mon_tkeep = (w_inject_fault && FAULT_STALL_MODE == 4) ?
+                         (w_m_axis_tkeep ^ 16'd1) : w_m_axis_tkeep;
+    assign w_mon_tlast = (w_inject_fault && FAULT_STALL_MODE == 2) ? ~w_m_axis_tlast : w_m_axis_tlast;
 
     initial begin
         r_clk = 1'b0;
@@ -320,7 +337,10 @@ module tb_aead_dma #(
                         r_s_axis_tvalid = 1'b1;
                     end
                 end
-                if (r_bp_mode == 1) begin
+                if (FAULT_STALL_MODE != 0 && !r_fault_injected && w_m_axis_tvalid) begin
+                    r_m_axis_tready = 1'b0;
+                end
+                else if (r_bp_mode == 1) begin
                     r_m_axis_tready = r_prng[4:2] != 3'b000;
                 end
                 else if (r_bp_mode == 2) begin
@@ -333,11 +353,17 @@ module tb_aead_dma #(
                 r_cycles = r_cycles + 1;
                 r_watchdog = r_watchdog + 1;
 
+                if (r_prev_stalled) begin
+                    r_stall_checks = r_stall_checks + 1;
+                end
                 if (r_prev_stalled &&
-                    (w_m_axis_tvalid !== 1'b1 || w_m_axis_tdata !== r_prev_data ||
-                     w_m_axis_tkeep !== r_prev_keep || w_m_axis_tlast !== r_prev_last)) begin
+                    (w_mon_tvalid !== 1'b1 || w_mon_tdata !== r_prev_data ||
+                     w_mon_tkeep !== r_prev_keep || w_mon_tlast !== r_prev_last)) begin
                     $display("FAIL %0s: output changed while stalled", r_case_name);
                     r_case_errors = r_case_errors + 1;
+                end
+                if (w_inject_fault) begin
+                    r_fault_injected = 1'b1;
                 end
                 r_prev_stalled = w_m_axis_tvalid && !r_m_axis_tready;
                 if (r_prev_stalled) begin
@@ -485,6 +511,12 @@ module tb_aead_dma #(
         r_cycle_total = 0;
         r_total_errors = 0;
         r_case_count = 0;
+        r_stall_checks = 0;
+        r_fault_injected = 1'b0;
+        r_only_case = 0;
+        if (!$value$plusargs("ONLY_CASE=%s", r_only_case)) begin
+            // Run all cases by default.
+        end
         r_case_errors = 0;
         r_prev_stalled = 1'b0;
         r_watchdog = 0;
@@ -508,7 +540,9 @@ module tb_aead_dma #(
                 r_total_errors = r_total_errors + 1;
             end
             else begin
-                run_case;
+                if (r_only_case == 0 || r_case_name == r_only_case) begin
+                    run_case;
+                end
             end
             load_case;
         end
@@ -518,7 +552,7 @@ module tb_aead_dma #(
             r_total_errors = r_total_errors + 1;
         end
         if (r_total_errors == 0) begin
-            $display("ALL_TESTS_PASS: %0d cases, USE_DSP=%0d", r_case_count, USE_DSP);
+            $display("ALL_TESTS_PASS: %0d cases, USE_DSP=%0d, stall_checks=%0d", r_case_count, USE_DSP, r_stall_checks);
         end
         else begin
             $display("TESTS_FAILED: %0d errors across %0d cases", r_total_errors, r_case_count);

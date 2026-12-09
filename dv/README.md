@@ -1,16 +1,15 @@
 # Kiểm chứng mô phỏng
 
-Thư mục `dv/` chia thành 4 thư mục con đối xứng với `rtl/` (`chacha20/`, `poly1305/`, `aead/`, `top/`) cùng `common/` cho mô hình primitive Xilinx. Bộ kiểm chứng gồm 3 unit testbench cho từng tầng kiến trúc và một bộ 103 test case DMA chạy trên cả hai biến thể 0-BRAM (`dsp` và `nodsp`, tổng 206 lần chạy DMA) bằng `iverilog` và `vvp`. Script điều phối là `script/run_sim.py` (xem [script/README.md](../script/README.md)).
+Thư mục `dv/` có các nhóm `chacha20/`, `poly1305/`, `aead/`, `top/` và `vectors/`; các mô hình mô phỏng primitive được lấy từ danh sách RTL của regression. Bộ kiểm chứng gồm 3 unit testbench cho từng tầng kiến trúc và một bộ 103 test case DMA chạy trên cả hai biến thể 0-BRAM (`dsp` và `nodsp`, tổng 206 lần chạy DMA) bằng `iverilog` và `vvp`. Script điều phối là `script/run_sim.py` (xem [script/README.md](../script/README.md)).
 
 ## Thành phần
 
 | File | Vai trò |
 |---|---|
-| `dv/chacha20/tb_chacha20.v` | Unit testbench kiểm tra `cc20_d4` và `cc20_2qr` theo vector RFC 8439 §2.8.2 (OTK counter 0 và khối counter 1), đánh dấu đạt `TB_CHACHA20_PASS` |
+| `dv/chacha20/tb_chacha20.v` | Unit testbench kiểm tra `cc20_core_dsp` và `cc20_core_nodsp` theo vector RFC 8439 §2.8.2 (OTK counter 0 và khối counter 1), đánh dấu đạt `TB_CHACHA20_PASS` |
 | `dv/poly1305/tb_poly1305.v` | Unit testbench kiểm tra `p1305_dsp_mac` (40 DSP, gồm cả trường hợp biên `K8 = 2^128`) và `p1305_nodsp` (0 DSP, vector RFC 8439 §2.5.2), đánh dấu đạt `TB_POLY1305_PASS` |
 | `dv/aead/tb_aead_engine.v` | Unit testbench kiểm tra song song `aead_engine_dsp` và `aead_engine_nodsp` trên vector RFC 8439 §2.8.2, đánh dấu đạt `TB_AEAD_ENGINE_PASS` |
 | `dv/top/tb_aead_dma.v` | Testbench cấp hệ thống `tb_aead_dma`, tham số `USE_DSP` (`1` cho `dsp`, `0` cho `nodsp`), tạo DUT `aead_dma` ở tên `u_dut`, đánh dấu đạt `ALL_TESTS_PASS` |
-| `dv/common/xilinx_sim_prims.v` | Mô hình hành vi của hai primitive Xilinx `LUT6_2` và `RAM32M` dùng cho `rtl/poly1305/p1305_nodsp_*.v` |
 | `dv/vectors/dma_suite/dma_cases.txt` | Manifest 103 case do `script/run_sim.py` sinh lại ở mỗi lần chạy |
 | `dv/vectors/dma_suite/build/` | Thư mục tạm cho ảnh biên dịch `.vvp` (được dọn sau khi chạy xong) |
 
@@ -25,10 +24,15 @@ Hai biến thể kiểm chứng ở cấp `tb_aead_dma`:
 
 ## Chạy mô phỏng
 
-Từ thư mục gốc của repository, với `iverilog` và `vvp` có trong `PATH`:
+Chạy `make sim` từ thư mục gốc để chạy đủ ba unit testbench, sinh manifest và kiểm tra cả `dsp` lẫn `nodsp`. Cần `iverilog` và `vvp` trong `PATH` cùng Python có cài `cryptography`.
 
 ```sh
-.venv/bin/python3 script/run_sim.py                 # chạy 3 unit TB, sinh manifest, chạy dsp và nodsp
+make sim
+```
+
+Để chạy một phần bộ kiểm thử, gọi trực tiếp script:
+
+```sh
 .venv/bin/python3 script/run_sim.py --variant dsp   # chỉ chạy DMA cho biến thể dsp
 .venv/bin/python3 script/run_sim.py --skip-unit     # bỏ qua 3 unit TB, chỉ chạy DMA
 .venv/bin/python3 script/run_sim.py --gen-only      # chỉ chạy unit TB và sinh manifest
@@ -36,17 +40,7 @@ Từ thư mục gốc của repository, với `iverilog` và `vvp` có trong `PA
 
 Một biến thể DMA đạt khi `vvp` thoát với mã 0 và đầu ra có chuỗi `ALL_TESTS_PASS`. Nếu có lỗi, testbench in `TESTS_FAILED: <n> errors across <m> cases` cùng các dòng `FAIL ...` mô tả beat hoặc kiểm tra bị hỏng. Script trả mã thoát 0 chỉ khi mọi unit testbench và biến thể được chọn đều đạt.
 
-Để biên dịch và chạy tay `tb_aead_dma` cho biến thể `dsp` (`USE_DSP=1`):
-
-```sh
-iverilog -g2001 -Wall -s tb_aead_dma -Ptb_aead_dma.USE_DSP=1 \
-    -o dv/vectors/dma_suite/build/dsp.vvp \
-    rtl/chacha20/*.v rtl/poly1305/*.v rtl/aead/*.v rtl/top/*.v \
-    dv/common/xilinx_sim_prims.v dv/top/tb_aead_dma.v
-vvp dv/vectors/dma_suite/build/dsp.vvp +CASE_FILE=dv/vectors/dma_suite/dma_cases.txt
-```
-
-Plusarg `+CASE_FILE` chọn manifest. Khi bỏ qua, testbench dùng `dv/vectors/dma_suite/dma_cases.txt` theo thư mục làm việc hiện tại, nên cần chạy từ thư mục gốc.
+Có thể chọn một case duy nhất để gỡ lỗi bằng `+ONLY_CASE=<tên>`; file manifest có thể chọn qua `+CASE_FILE=<đường_dẫn>`. Lệnh `make sim` là đường chạy khuyến nghị vì nó biên dịch đúng danh sách RTL và mô hình mô phỏng cần thiết.
 
 ## Định dạng manifest
 
@@ -112,3 +106,9 @@ CASE <tên> total_cycles=<n> stream_cycles=<n> cyc_per_16b=<x> auth_ok=<0|1> err
 `stream_cycles` đếm từ beat đầu tiên được chấp nhận (vào hoặc ra) đến beat ra cuối cùng, tính cả hai đầu. `total_cycles` đếm từ lúc `STAT.BUSY` lên 1 đến khi đọc được `STAT.DONE`, gồm 8 chu kỳ kiểm tra beat thừa và thời gian polling. `cyc_per_16b` bằng `total_cycles` chia số khối 16 byte của payload, nên bao gồm cả độ trễ khởi động và cao hơn ở message ngắn.
 
 Hiệu `stream_cycles` giữa `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte) xác nhận tốc độ ổn định của hai biến thể: `1.25` chu kỳ / 16 B cho `dsp` và `10.0` chu kỳ / 16 B cho `nodsp`, khớp với công thức tính thông lượng trong [docs/benchmarks/README.md](../docs/benchmarks/README.md).
+
+### Stall và negative handshake self-tests
+
+`FAULT_STALL_MODE` của `tb_aead_dma` và `P_FAULT_STALL_MODE` của `tb_avalon_st_wrap` là tham số fault injection. Giá trị 0 tắt tiêm lỗi; các chế độ khác làm sai một tín hiệu đầu ra đang bị stall để xác nhận monitor phát hiện lỗi, gồm `TVALID`, `TDATA`, `TLAST` và mask (`TKEEP` hoặc SOP tùy bench). Chạy regression chuẩn `make sim` và `make -C quartus test` để tự động chạy negative handshake self-tests.
+
+Plusarg `+ONLY_CASE=<tên>` chỉ chạy case được chọn, hữu ích khi gỡ lỗi; `+CASE_FILE=<đường_dẫn>` chọn manifest. Kết quả `ALL_TESTS_PASS` hoặc `TB_AVALON_ST_WRAP_PASS` in `stall_checks=<n>`. Regression yêu cầu `stall_checks` lớn hơn 0 để chắc rằng tình huống backpressure đã được quan sát, ngoài việc các negative self-tests phải thất bại như dự kiến.
