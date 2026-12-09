@@ -22,21 +22,24 @@ module cc20_qr_pipe2 (
     wire [31:0] w_d1 = {w_d1_xor[15:0], w_d1_xor[31:16]};
 
     wire [31:0] w_c2 = i_c + w_d1;
-    wire [31:0] w_b2_xor = i_b ^ w_c2;
+
+    // Step 2 finishes after the register: r_b holds the raw b and r_c holds c2, so the
+    // XOR folds into the LUTs of the step-3 adder instead of taking its own LUT level.
+    wire [31:0] w_b2_xor = r_b ^ r_c;
     wire [31:0] w_b2 = {w_b2_xor[19:0], w_b2_xor[31:20]};
 
-    wire [31:0] w_a3 = r_a + r_b;
+    wire [31:0] w_a3 = r_a + w_b2;
     wire [31:0] w_d3_xor = r_d ^ w_a3;
     wire [31:0] w_d3 = {w_d3_xor[23:0], w_d3_xor[31:24]};
 
     wire [31:0] w_c4 = r_c + w_d3;
-    wire [31:0] w_b4_xor = r_b ^ w_c4;
+    wire [31:0] w_b4_xor = w_b2 ^ w_c4;
     wire [31:0] w_b4 = {w_b4_xor[24:0], w_b4_xor[31:25]};
 
     always @(posedge i_clk) begin
         if (i_rst_n) begin
             r_a <= w_a1;
-            r_b <= w_b2;
+            r_b <= i_b;
             r_c <= w_c2;
             r_d <= w_d1;
 
