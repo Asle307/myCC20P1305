@@ -23,13 +23,17 @@ module cc20_qr_pipe2 (
 
     wire [31:0] w_c2 = i_c + w_d1;
 
-    // Step 2 finishes after the register: r_b holds the raw b and r_c holds c2, so the
-    // XOR folds into the LUTs of the step-3 adder instead of taking its own LUT level.
+    // The stage register keeps raw b and d next to a1 (r_a) and c2 (r_c). d1 and b2 are
+    // rebuilt after the register, so each XOR folds into the LUTs of the adder that uses
+    // it instead of taking its own LUT in front of the register.
+    wire [31:0] w_d1_reg_xor = r_d ^ r_a;
+    wire [31:0] w_d1_reg = {w_d1_reg_xor[15:0], w_d1_reg_xor[31:16]};
+
     wire [31:0] w_b2_xor = r_b ^ r_c;
     wire [31:0] w_b2 = {w_b2_xor[19:0], w_b2_xor[31:20]};
 
     wire [31:0] w_a3 = r_a + w_b2;
-    wire [31:0] w_d3_xor = r_d ^ w_a3;
+    wire [31:0] w_d3_xor = w_d1_reg ^ w_a3;
     wire [31:0] w_d3 = {w_d3_xor[23:0], w_d3_xor[31:24]};
 
     wire [31:0] w_c4 = r_c + w_d3;
@@ -41,7 +45,7 @@ module cc20_qr_pipe2 (
             r_a <= w_a1;
             r_b <= i_b;
             r_c <= w_c2;
-            r_d <= w_d1;
+            r_d <= i_d;
 
             o_a <= w_a3;
             o_b <= w_b4;
