@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_nodsp_csa.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Carry-save adders for the no-DSP Poly1305 tree: 6-to-2 and
+//               3-to-2 compressors.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module p1305_nodsp_csa6to2 (
     input  wire [131:0] i_u0,
@@ -50,7 +58,6 @@ module p1305_nodsp_csa6to2 (
         end
     endfunction
 
-    // Each stage/column byte holds {half adders, full adders, output height}.
     function [(LP_STAGES + 1) * LP_COLS * 8 - 1:0] f_plan;
         input unused;
         integer stage, col, idx, height, excess, fa, ha, carry, target;
@@ -94,7 +101,6 @@ module p1305_nodsp_csa6to2 (
 
     genvar i, j, k;
     generate
-        // A bit shifted past column 129 returns at both k-130 and k-128.
         for (i = 0; i < 6; i = i + 1) begin : g_align
             localparam LP_SHIFT = LP_SHIFTS[i * 5 +: 5];
             localparam LP_HI    = (i < 2) ? 131 : 129;
@@ -130,7 +136,6 @@ module p1305_nodsp_csa6to2 (
             end
         end
 
-        // Dadda heights 9, 6, 4, 3, 2; no carry leaves column 131.
         for (i = 1; i <= LP_STAGES; i = i + 1) begin : g_stage
             for (j = 0; j < LP_COLS; j = j + 1) begin : g_column
                 localparam LP_CUR  = i * LP_COLS + j;
@@ -205,7 +210,6 @@ module p1305_nodsp_csa3to2 (
     assign w_lo1   = {2'b00, i_u1[129:0]};
     assign w_block = {3'b000, i_u2};
 
-    // Two-bit high parts fold as H + 4H without overlapping.
     assign w_wrap0 = {128'd0, i_u0[131:130], i_u0[131:130]};
     assign w_wrap1 = {128'd0, i_u1[131:130], i_u1[131:130]};
 

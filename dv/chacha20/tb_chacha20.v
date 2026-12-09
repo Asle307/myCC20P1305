@@ -1,4 +1,12 @@
 `timescale 1ns / 1ps
+
+//------------------------------------------------------------------------------
+// File name   : tb_chacha20.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Unit testbench of both ChaCha20 cores on the RFC 8439 section
+//               2.8.2 vector.
+//------------------------------------------------------------------------------
 `default_nettype none
 
 module tb_chacha20;
@@ -13,8 +21,8 @@ module tb_chacha20;
     reg          r_d4_flush;
     reg          r_d4_start;
     reg          r_d4_reserve_ready;
-    wire [255:0] w_d4_otk;
-    wire         w_d4_otk_valid;
+    wire         w_d4_otk_r_valid;
+    wire         w_d4_otk_s_valid;
     wire         w_d4_reserve;
     wire [127:0] w_d4_ks;
     wire         w_d4_write;
@@ -37,8 +45,8 @@ module tb_chacha20;
         .i_key           (LP_KEY),
         .i_nonce         (LP_NONCE),
         .i_start         (r_d4_start),
-        .o_otk           (w_d4_otk),
-        .o_otk_valid     (w_d4_otk_valid),
+        .o_otk_r_valid   (w_d4_otk_r_valid),
+        .o_otk_s_valid   (w_d4_otk_s_valid),
         .i_reserve_ready (r_d4_reserve_ready),
         .o_reserve       (w_d4_reserve),
         .o_ks_data       (w_d4_ks),
@@ -94,10 +102,17 @@ module tb_chacha20;
                         r_d4_reserve_ready = 1'b0;
                     end
                 end
-                if (w_d4_otk_valid) begin
+                // OTK r and s arrive on o_ks_data in consecutive cycles, never as FIFO writes.
+                if (w_d4_otk_r_valid) begin
+                    if (w_d4_ks !== LP_EXP_OTK[127:0] || w_d4_write) begin
+                        $display("FAIL d4 OTK r mismatch: got=%032h exp=%032h write=%b", w_d4_ks, LP_EXP_OTK[127:0], w_d4_write);
+                        r_errors = r_errors + 1;
+                    end
+                end
+                if (w_d4_otk_s_valid) begin
                     otk_seen = 1'b1;
-                    if (w_d4_otk !== LP_EXP_OTK) begin
-                        $display("FAIL d4 OTK mismatch: got=%064h exp=%064h", w_d4_otk, LP_EXP_OTK);
+                    if (w_d4_ks !== LP_EXP_OTK[255:128] || w_d4_write) begin
+                        $display("FAIL d4 OTK s mismatch: got=%032h exp=%032h write=%b", w_d4_ks, LP_EXP_OTK[255:128], w_d4_write);
                         r_errors = r_errors + 1;
                     end
                 end
@@ -151,7 +166,7 @@ module tb_chacha20;
         r_d4_flush = 1'b0;
         repeat (16) begin
             @(posedge r_clk);
-            if (w_d4_otk_valid || w_d4_reserve || w_d4_write) begin
+            if (w_d4_otk_r_valid || w_d4_otk_s_valid || w_d4_reserve || w_d4_write) begin
                 $display("FAIL d4 flush left stale output or reservation");
                 r_errors = r_errors + 1;
             end

@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_nodsp_boundary.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Boundary stage of the no-DSP Poly1305 tree: sums the last two
+//               rows and the message block.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module p1305_nodsp_boundary (
     input  wire         i_clk,
@@ -41,7 +49,6 @@ module p1305_nodsp_boundary (
         end
     end
 
-    // The first table address must not wait for a carry through w_mid.
     assign w_carry120 = r_mid[60] || (r_mid_propagate && r_lo[60]);
     assign w_hi       = r_hi + {11'd0, w_carry120};
     assign w_mid      = r_mid[59:0] + {59'd0, r_lo[60]};

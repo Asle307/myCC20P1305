@@ -1,5 +1,12 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_top_nodsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Top wrapper of the no-DSP variant; fixes USE_DSP to 0.
+//------------------------------------------------------------------------------
+
 module aead_top_nodsp (
     (* X_INTERFACE_PARAMETER = "ASSOCIATED_BUSIF s_axi:s_axis:m_axis, ASSOCIATED_RESET i_rst_n" *)
     input  wire         i_clk,

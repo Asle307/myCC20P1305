@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_engine_nodsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : No-DSP AEAD engine: two-context ChaCha20 core, keystream FIFO,
+//               LUT-based Poly1305 and tag logic.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module aead_engine_nodsp (
     input  wire         i_clk,

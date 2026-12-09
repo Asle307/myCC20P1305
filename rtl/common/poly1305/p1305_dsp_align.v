@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_dsp_align.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Shifts the DSP lane products into aligned x1 and x5 column
+//               terms.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module p1305_dsp_align (
     input  wire [1919:0] i_products,
@@ -24,7 +32,6 @@ module p1305_dsp_align (
         end
     endgenerate
 
-    // Column 0
     assign w_x1[0][ 0] = $signed({22'd0, w_prod[ 0][25:0]});
     assign w_x1[0][ 1] = $signed({22'd0, w_prod[ 1][ 8:0], 17'd0});
     assign w_x1[0][ 2] = 48'sd0;
@@ -59,7 +66,6 @@ module p1305_dsp_align (
     assign w_x5[0][14] = 48'sd0;
     assign w_x5[0][15] = 48'sd0;
 
-    // Column 1
     assign w_x1[1][ 0] = (w_prod[ 0] >>> 26);
     assign w_x1[1][ 1] = (w_prod[ 1] >>>  9);
     assign w_x1[1][ 2] = $signed({22'd0, w_prod[ 2][17:0],  8'd0});
@@ -94,7 +100,6 @@ module p1305_dsp_align (
     assign w_x5[1][14] = 48'sd0;
     assign w_x5[1][15] = 48'sd0;
 
-    // Column 2
     assign w_x1[2][ 0] = (w_prod[ 2] >>> 18);
     assign w_x1[2][ 1] = (w_prod[ 3] >>>  1);
     assign w_x1[2][ 2] = $signed({22'd0, w_prod[ 4][ 9:0], 16'd0});
@@ -129,7 +134,6 @@ module p1305_dsp_align (
     assign w_x5[2][14] = 48'sd0;
     assign w_x5[2][15] = 48'sd0;
 
-    // Column 3
     assign w_x1[3][ 0] = (w_prod[ 4] >>> 10);
     assign w_x1[3][ 1] = $signed({22'd0, w_prod[ 5][18:0],  7'd0});
     assign w_x1[3][ 2] = $signed({22'd0, w_prod[ 6][ 1:0], 24'd0});
@@ -164,7 +168,6 @@ module p1305_dsp_align (
     assign w_x5[3][14] = 48'sd0;
     assign w_x5[3][15] = 48'sd0;
 
-    // Column 4
     assign w_x1[4][ 0] = (w_prod[ 5] >>> 19);
     assign w_x1[4][ 1] = (w_prod[ 6] >>>  2);
     assign w_x1[4][ 2] = $signed({22'd0, w_prod[ 7][10:0], 15'd0});

@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : cc20_round_map.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Word map between the 4x4 ChaCha20 state and quarter round
+//               inputs and outputs, column or diagonal.
+//------------------------------------------------------------------------------
+
 module cc20_round_map #(
     parameter P_INVERSE = 0,
     parameter P_WIDTH   = 32

@@ -1,4 +1,12 @@
 `timescale 1ns / 1ps
+
+//------------------------------------------------------------------------------
+// File name   : tb_aead_dma.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : System testbench of aead_dma over AXI4-Lite and AXI4-Stream;
+//               checks data, tags, cadence and handshakes.
+//------------------------------------------------------------------------------
 `default_nettype none
 
 module tb_aead_dma #(

@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_ks_fifo.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : 64 x 128-bit keystream FIFO with slot reservation between the
+//               ChaCha20 core and the engine.
+//------------------------------------------------------------------------------
+
 module aead_ks_fifo (
     input  wire         i_clk,
     input  wire         i_rst_n,

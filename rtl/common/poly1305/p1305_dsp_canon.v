@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_dsp_canon.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Accumulates column sums into the 130-bit Poly1305 value and
+//               reduces it to canonical form.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module p1305_dsp_canon (
     input  wire         i_clk,
@@ -24,18 +32,16 @@ module p1305_dsp_canon (
 
     reg [2:0] r_state;
     reg [2:0] r_sweep_idx;
-    reg signed [50:0] r_sum [0:4];
-    reg signed [27:0] r_carry;
+    reg signed [52:0] r_sum [0:4];
+    reg signed [31:0] r_carry;
     reg        [129:0] r_digits;
     reg               r_fold_c0, r_under, r_over, r_near_p;
 
-    wire signed [51:0] w_sweep = $signed({r_sum[r_sweep_idx][50], r_sum[r_sweep_idx]})
-                               + $signed({{24{r_carry[27]}}, r_carry});
-    // A radix-2^26 sweep of signed 51-bit columns leaves |carry| <= 2^24 + 1.
-    // Hence 5*carry fits in signed 28 bits and fits entirely in the low fold.
-    wire [32:0] w_fold_lo = {1'b0, r_digits[31:0]} + {{5{r_carry[27]}}, r_carry};
-    wire        w_dec     = r_fold_c0 && r_carry[27];
-    wire        w_inc     = r_fold_c0 && !r_carry[27];
+    wire signed [53:0] w_sweep = $signed({r_sum[r_sweep_idx][52], r_sum[r_sweep_idx]})
+                               + $signed({{22{r_carry[31]}}, r_carry});
+    wire [32:0] w_fold_lo = {1'b0, r_digits[31:0]} + {r_carry[31], r_carry};
+    wire        w_dec     = r_fold_c0 && r_carry[31];
+    wire        w_inc     = r_fold_c0 && !r_carry[31];
     wire [97:0] w_fold_hi;
     wire        w_at_p    = (&r_digits[129:3]) && (r_digits[2:0] >= 3'd3);
     wire [31:0] w_correct = r_digits[31:0] + (r_under ? -32'd5 : 32'd5);
@@ -59,8 +65,6 @@ module p1305_dsp_canon (
         end
     endgenerate
 
-    // Consumers sample the result only after o_done. Reuse this bank for the
-    // sweep digits, the fold and the canonical result.
     always @(*) begin
         o_canonical = r_digits;
     end
@@ -74,7 +78,7 @@ module p1305_dsp_canon (
             r_digits    <= 130'd0;
             o_done      <= 1'b0;
             for (j = 0; j < 5; j = j + 1) begin
-                r_sum[j] <= 51'sd0;
+                r_sum[j] <= 53'sd0;
             end
         end
         else begin
@@ -82,23 +86,23 @@ module p1305_dsp_canon (
 
             if (i_clear) begin
                 for (j = 0; j < 5; j = j + 1) begin
-                    r_sum[j] <= 51'sd0;
+                    r_sum[j] <= 53'sd0;
                 end
             end
             else if (i_load) begin
                 for (j = 0; j < 5; j = j + 1) begin
-                    r_sum[j] <= {{3{i_columns[j * 48 + 47]}}, i_columns[j * 48 +: 48]};
+                    r_sum[j] <= {{5{i_columns[j * 48 + 47]}}, i_columns[j * 48 +: 48]};
                 end
             end
             else if (i_acc) begin
                 for (j = 0; j < 5; j = j + 1) begin
-                    r_sum[j] <= r_sum[j] + $signed({{3{i_columns[j * 48 + 47]}}, i_columns[j * 48 +: 48]});
+                    r_sum[j] <= r_sum[j] + $signed({{5{i_columns[j * 48 + 47]}}, i_columns[j * 48 +: 48]});
                 end
             end
 
             if (i_start) begin
                 r_sweep_idx <= 3'd0;
-                r_carry     <= 28'sd0;
+                r_carry     <= 32'sd0;
                 r_state     <= ST_SWEEP;
             end
             else begin
@@ -107,7 +111,7 @@ module p1305_dsp_canon (
 
                     ST_SWEEP: begin
                         r_digits <= {w_sweep[25:0], r_digits[129:26]};
-                        r_carry <= {{2{w_sweep[51]}}, w_sweep[51:26]};
+                        r_carry <= {{4{w_sweep[53]}}, w_sweep[53:26]};
                         if (r_sweep_idx == 3'd4) begin
                             r_state <= ST_FOLD_PREP;
                         end
@@ -117,7 +121,7 @@ module p1305_dsp_canon (
                     end
 
                     ST_FOLD_PREP: begin
-                        r_carry <= r_carry + $signed({r_carry[25:0], 2'b00});
+                        r_carry <= r_carry + $signed({r_carry[29:0], 2'b00});
                         r_state <= ST_FOLD_LO;
                     end
 
@@ -140,9 +144,6 @@ module p1305_dsp_canon (
                     end
 
                     ST_CORRECT_HI: begin
-                        // p = 2^130-5. On underflow/overflow the result is near
-                        // the endpoint, so the +/-5 does not cross bit 32.
-                        // For p <= fold < 2^130 the upper bits all wrap to 0.
                         if (r_under || r_over || r_near_p) begin
                             r_digits[31:0] <= w_correct;
                         end

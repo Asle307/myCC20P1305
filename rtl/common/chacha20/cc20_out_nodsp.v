@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : cc20_out_nodsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Output stage of the no-DSP ChaCha20 core: adds the initial
+//               state and serves keystream words from block slots.
+//------------------------------------------------------------------------------
+
 module cc20_out_nodsp (
     input  wire         i_clk,
     input  wire         i_rst_n,

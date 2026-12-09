@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_nodsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Poly1305 without DSP blocks: table of key multiples and a
+//               carry-save compression tree.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module p1305_nodsp (
     input  wire         i_clk,
@@ -47,7 +55,7 @@ module p1305_nodsp (
     reg [131:0] r_row1;
     reg [2:0]   r_digit;
 
-    reg [131:0] r_work;  // Digit shift register, reused for tag finalization.
+    reg [131:0] r_work;
     reg [127:0] r_tag;
 
     wire [128:0] w_n;
@@ -139,7 +147,6 @@ module p1305_nodsp (
                     end
                 end
                 ST_FILL: begin
-                    // The clamp bounds all table entries below 2^129.
                     r_multiple <= r_multiple + r_r;
                     r_fill     <= r_fill + 5'd1;
                     if (r_fill == 5'd31) begin
@@ -148,7 +155,6 @@ module p1305_nodsp (
                 end
                 ST_READY: begin
                     if (w_accept) begin
-                        // The previous product is no longer needed after adding n.
                         r_row0  <= w_boundary_sum;
                         r_row1  <= w_boundary_carry;
                         r_last  <= i_last;
@@ -159,7 +165,6 @@ module p1305_nodsp (
                     r_state <= ST_HIGH;
                 end
                 ST_HIGH: begin
-                    // Read digit 0 while saving digits 1 through 6 for the next reads.
                     r_work  <= w_boundary;
                     r_state <= ST_FIRST;
                 end
@@ -196,7 +201,6 @@ module p1305_nodsp (
                     r_state <= ST_REDUCE;
                 end
                 ST_REDUCE: begin
-                    // After one fold the result is at most 2^130 + 4.
                     r_work <= {2'b00, (r_work[130] || w_reduced5[130]) ?
                                      w_reduced5[129:0] : r_work[129:0]};
                     r_state <= ST_TAG;

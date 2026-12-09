@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_dsp_mac.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Poly1305 multiply-accumulate array of 40 DSP48E2 lanes (5 x 8)
+//               with column reduction.
+//------------------------------------------------------------------------------
+
 (* use_dsp = "no", multstyle = "logic" *)
 module p1305_dsp_mac (
     input  wire         i_clk,
@@ -45,7 +53,6 @@ module p1305_dsp_mac (
     reg  signed [47:0] r_sum_x5 [0:4];
     reg  signed [47:0] r_col    [0:4];
 
-    // Stages 1..3: 5x8 DSP48E2 multiplier array (40 DSPs, 3-cycle latency)
     genvar r, c, m;
     generate
         for (r = 0; r < 5; r = r + 1) begin : g_row
@@ -93,7 +100,6 @@ module p1305_dsp_mac (
         .o_x5       (w_aligned_x5)
     );
 
-    // Stages 4..6: 3-stage column adder tree (r_t1 -> r_sum -> r_col)
     integer j, k;
 
     always @(posedge i_clk) begin
@@ -110,7 +116,6 @@ module p1305_dsp_mac (
         end
     end
 
-    // Stages 7..8: carry fold + message block add + 27-bit signed re-centering
     p1305_dsp_reduce u_reduce (
         .i_clk     (i_clk),
 
@@ -120,7 +125,6 @@ module p1305_dsp_mac (
         .o_x       (o_x)
     );
 
-    // Stage 0: input register fanout + valid/block delay lines
     always @(posedge i_clk) begin
         if (!i_rst_n) begin
             r_valid <= 9'd0;

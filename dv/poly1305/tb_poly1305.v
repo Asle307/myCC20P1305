@@ -1,4 +1,12 @@
 `timescale 1ns / 1ps
+
+//------------------------------------------------------------------------------
+// File name   : tb_poly1305.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Unit testbench of the DSP MAC and the no-DSP Poly1305,
+//               including boundary cases.
+//------------------------------------------------------------------------------
 `default_nettype none
 
 module tb_poly1305;

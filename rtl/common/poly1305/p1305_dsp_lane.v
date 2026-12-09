@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_dsp_lane.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : One DSP48E2 multiplier lane, 27 x 18 signed with a registered
+//               48-bit product.
+//------------------------------------------------------------------------------
+
 (* altera_attribute = "-name AUTO_SHIFT_REGISTER_RECOGNITION OFF" *)
 module p1305_dsp_lane (
     input  wire               i_clk,

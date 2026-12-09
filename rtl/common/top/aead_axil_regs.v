@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_axil_regs.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : AXI4-Lite register file: key, nonce, lengths, mode, control and
+//               status; ignores writes while BUSY.
+//------------------------------------------------------------------------------
+
 module aead_axil_regs (
     input  wire         i_clk,
     input  wire         i_rst_n,

@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : p1305_nodsp_table.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : RAM table of key multiples for the no-DSP Poly1305, written
+//               during fill and read per window.
+//------------------------------------------------------------------------------
+
 module p1305_nodsp_table (
     input  wire         i_clk,
 

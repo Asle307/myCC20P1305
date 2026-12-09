@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_dma.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : AEAD top for DMA: AXI4-Lite control plus AXI4-Stream data,
+//               selects the DSP or no-DSP engine.
+//------------------------------------------------------------------------------
+
 module aead_dma #(
     parameter USE_DSP = 1
 ) (

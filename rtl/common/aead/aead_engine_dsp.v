@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_engine_dsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : DSP AEAD engine: ChaCha20 keystream core, keystream FIFO,
+//               40-DSP Poly1305 MAC and tag logic.
+//------------------------------------------------------------------------------
+
 module aead_engine_dsp (
     input wire i_clk,
     input wire i_rst_n,
@@ -52,16 +60,16 @@ module aead_engine_dsp (
     reg         r_aad_final, r_pl_final, r_pl_zero;
     reg         r_mode;
 
-    reg [2:0] r_power_idx, r_stripe_idx, r_phase;
-    reg [3:0] r_merge_issue, r_merge_received;
+    reg [3:0] r_power_idx, r_stripe_idx;
+    reg [4:0] r_merge_issue;
+    reg [3:0] r_merge_received;
     reg       r_setup_reduction;
 
     reg [127:0] r_s, r_received_tag;
     reg         r_tag_c0;
 
-    wire [255:0] w_otk;
     wire [127:0] w_ks_write_data, w_ks_data;
-    wire         w_otk_valid, w_reserve_ready, w_reserve, w_ks_write, w_ks_valid;
+    wire         w_otk_r_valid, w_otk_s_valid, w_reserve_ready, w_reserve, w_ks_write, w_ks_valid;
 
     wire [239:0] w_columns;
     wire [134:0] w_mac_x, w_x;
@@ -71,7 +79,6 @@ module aead_engine_dsp (
     wire w_new_frame    = (r_state == ST_IDLE) && i_start;
     wire w_flush        = (r_state == ST_IDLE) && !i_start;
     wire w_output_space = !m_axis_tvalid || m_axis_tready;
-    wire w_stream_slot  = (r_phase != 3'd4);
     wire w_input        = s_axis_tvalid && s_axis_tready;
 
     wire [15:0] w_byte_mask = (r_state == ST_AAD) ?
@@ -85,11 +92,10 @@ module aead_engine_dsp (
                            ((r_state != ST_INPUT_TAG) && (s_axis_tkeep == w_byte_mask));
     wire w_frame_ok      = w_keep_ok && (s_axis_tlast == w_expected_last);
 
-    // A malformed payload beat aborts the frame, so its keystream word is disposable.
-    wire w_ks_ready   = (r_state == ST_PAY) && w_stream_slot && w_output_space && s_axis_tvalid;
+    wire w_ks_ready   = (r_state == ST_PAY) && w_output_space && s_axis_tvalid;
     wire w_mac_stream = (w_input && w_frame_ok && ((r_state == ST_AAD) || (r_state == ST_PAY))) ||
-                        ((r_state == ST_LENGTH) && w_stream_slot);
-    wire w_mac_issue  = (r_state == ST_POWER) || ((r_state == ST_MERGE) && (r_merge_issue < 4'd8)) || w_mac_stream;
+                        (r_state == ST_LENGTH);
+    wire w_mac_issue  = (r_state == ST_POWER) || ((r_state == ST_MERGE) && (r_merge_issue < 5'd16)) || w_mac_stream;
 
     wire [127:0] w_masked_in, w_masked_xor;
     wire [127:0] w_mac_block = (r_state == ST_LENGTH) ? {32'd0, r_pl_len, 32'd0, r_aad_len} :
@@ -98,7 +104,7 @@ module aead_engine_dsp (
     wire w_canon_clear = (r_state == ST_DRAIN) && w_stream_idle;
     wire w_canon_load  = (r_state == ST_POWER_WAIT) && w_columns_valid;
     wire w_canon_acc   = ((r_state == ST_MERGE) || (r_state == ST_MERGE_WAIT)) && w_columns_valid;
-    wire w_canon_start = w_canon_load || (w_canon_acc && (r_merge_received == 4'd7));
+    wire w_canon_start = w_canon_load || (w_canon_acc && (r_merge_received == 4'd15));
 
     wire [64:0] w_tag_lo = {1'b0, w_canonical[63:0]} + {1'b0, r_s[63:0]};
 
@@ -113,8 +119,8 @@ module aead_engine_dsp (
 
     assign o_busy        = (r_state != ST_IDLE);
     assign m_axis_tkeep  = 16'hffff;
-    assign s_axis_tready = ((r_state == ST_AAD) && w_stream_slot) ||
-                           ((r_state == ST_PAY) && w_stream_slot && w_ks_valid && w_output_space) ||
+    assign s_axis_tready = (r_state == ST_AAD) ||
+                           ((r_state == ST_PAY) && w_ks_valid && w_output_space) ||
                            (r_state == ST_INPUT_TAG);
 
     cc20_core_dsp u_chacha (
@@ -127,15 +133,14 @@ module aead_engine_dsp (
         .i_start         (w_new_frame),
         .i_reserve_ready (w_reserve_ready),
 
-        .o_otk       (w_otk),
-        .o_otk_valid (w_otk_valid),
+        .o_otk_r_valid (w_otk_r_valid),
+        .o_otk_s_valid (w_otk_s_valid),
 
         .o_ks_data  (w_ks_write_data),
         .o_reserve  (w_reserve),
         .o_ks_write (w_ks_write)
     );
 
-    // Discard unused words even when the next frame starts on the first idle cycle.
     aead_ks_fifo u_fifo (
         .i_clk   (i_clk),
         .i_rst_n (i_rst_n),
@@ -156,14 +161,14 @@ module aead_engine_dsp (
         .i_rst_n (i_rst_n),
 
         .i_power      (w_canonical),
-        .i_otk_r      (w_otk[127:0]),
+        .i_otk_r      (w_ks_write_data),
         .i_power_idx  (r_power_idx),
         .i_load_power ((r_state == ST_REDUCE) && w_canon_done && r_setup_reduction),
-        .i_load_otk   ((r_state == ST_OTK) && w_otk_valid),
+        .i_load_otk   ((r_state == ST_OTK) && w_otk_r_valid),
 
         .i_mac_x        (w_x),
         .i_stripe_idx   (r_stripe_idx),
-        .i_merge_idx    (r_merge_issue[2:0]),
+        .i_merge_idx    (r_merge_issue[3:0]),
         .i_power_mode   (r_state == ST_POWER),
         .i_merge_mode   (r_state == ST_MERGE),
         .i_stream_issue (w_mac_stream),
@@ -213,8 +218,7 @@ module aead_engine_dsp (
             m_axis_tvalid <= 1'b0;
             m_axis_tlast  <= 1'b0;
             m_axis_tdata  <= 128'd0;
-            r_phase       <= 3'd0;
-            r_stripe_idx  <= 3'd0;
+            r_stripe_idx  <= 4'd0;
         end
         else begin
             o_done_pulse <= 1'b0;
@@ -222,15 +226,6 @@ module aead_engine_dsp (
                 m_axis_tvalid <= 1'b0;
             end
 
-            // 4-of-5 pacing slot so 9-cycle MAC latency never collides on the same stripe.
-            if (r_state == ST_AAD || r_state == ST_PAY || r_state == ST_INPUT_TAG || r_state == ST_LENGTH) begin
-                if (r_phase == 3'd4) begin
-                    r_phase <= 3'd0;
-                end
-                else begin
-                    r_phase <= r_phase + 1'b1;
-                end
-            end
             if (w_mac_stream) begin
                 r_stripe_idx <= r_stripe_idx + 1'b1;
             end
@@ -250,8 +245,7 @@ module aead_engine_dsp (
                                            (16'hffff >> (5'd16 - {1'b0, i_aad_len[3:0]}));
                         r_pl_tail_keep  <= (i_pl_len[3:0]  == 4'd0) ? 16'hffff :
                                            (16'hffff >> (5'd16 - {1'b0, i_pl_len[3:0]}));
-                        r_phase         <= 3'd0;
-                        r_stripe_idx    <= 3'd0;
+                        r_stripe_idx    <= 4'd0;
                         o_auth_ok       <= 1'b0;
                         o_err_frame     <= 1'b0;
                         m_axis_tvalid   <= 1'b0;
@@ -260,9 +254,9 @@ module aead_engine_dsp (
                 end
 
                 ST_OTK: begin
-                    if (w_otk_valid) begin
-                        r_s         <= w_otk[255:128];
-                        r_power_idx <= 3'd1;
+                    if (w_otk_s_valid) begin
+                        r_s         <= w_ks_write_data;
+                        r_power_idx <= 4'd1;
                         r_state     <= ST_POWER;
                     end
                 end
@@ -281,7 +275,7 @@ module aead_engine_dsp (
                 ST_REDUCE: begin
                     if (w_canon_done) begin
                         if (r_setup_reduction) begin
-                            if (r_power_idx == 3'd7) begin
+                            if (r_power_idx == 4'd15) begin
                                 if (r_aad_len != 32'd0) begin
                                     r_state <= ST_AAD;
                                 end
@@ -374,24 +368,22 @@ module aead_engine_dsp (
                 end
 
                 ST_LENGTH: begin
-                    if (w_stream_slot) begin
-                        r_state <= ST_DRAIN;
-                    end
+                    r_state <= ST_DRAIN;
                 end
 
                 ST_DRAIN: begin
                     if (w_stream_idle) begin
-                        r_merge_issue    <= 4'd0;
+                        r_merge_issue    <= 5'd0;
                         r_merge_received <= 4'd0;
                         r_state          <= ST_MERGE;
                     end
                 end
 
                 ST_MERGE: begin
-                    if (r_merge_issue < 4'd8) begin
+                    if (r_merge_issue < 5'd16) begin
                         r_merge_issue <= r_merge_issue + 1'b1;
                     end
-                    if (r_merge_issue == 4'd7) begin
+                    if (r_merge_issue == 5'd15) begin
                         r_state <= ST_MERGE_WAIT;
                     end
                 end
@@ -399,7 +391,6 @@ module aead_engine_dsp (
                 ST_MERGE_WAIT: begin
                 end
 
-                // Each OTK half is dead once its corresponding tag half is computed.
                 ST_TAG_LO: begin
                     r_tag_c0    <= w_tag_lo[64];
                     r_s[63:0] <= w_tag_lo[63:0];
@@ -440,7 +431,7 @@ module aead_engine_dsp (
 
             if (w_canon_acc) begin
                 r_merge_received <= r_merge_received + 1'b1;
-                if (r_merge_received == 4'd7) begin
+                if (r_merge_received == 4'd15) begin
                     r_setup_reduction <= 1'b0;
                     r_state           <= ST_REDUCE;
                 end

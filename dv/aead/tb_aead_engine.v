@@ -1,4 +1,12 @@
 `timescale 1ns / 1ps
+
+//------------------------------------------------------------------------------
+// File name   : tb_aead_engine.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Unit testbench of both AEAD engines on the RFC 8439 section
+//               2.8.2 vector.
+//------------------------------------------------------------------------------
 `default_nettype none
 
 module tb_aead_engine;

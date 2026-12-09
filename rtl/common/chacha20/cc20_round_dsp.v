@@ -1,34 +1,30 @@
 `default_nettype none
 
-module cc20_round_4qr #(
+//------------------------------------------------------------------------------
+// File name   : cc20_round_dsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : ChaCha20 round for the DSP variant: four quarter rounds, one
+//               column or diagonal round per clock.
+//------------------------------------------------------------------------------
+
+module cc20_round_dsp #(
     parameter P_DIAGONAL = 0
 ) (
     input  wire         i_clk,
-    input  wire         i_rst_n,
 
     input  wire [511:0] i_state_in,
-    input  wire         i_valid,
 
-    output wire [511:0] o_state_out,
-    output wire         o_valid
+    output wire [511:0] o_state_out
 );
 
-    reg [1:0] r_valid_p;
+    // No valid here: cc20_core_dsp tracks which ring slot holds a block.
 
     wire [511:0] w_map_in;
     wire [511:0] w_map_out;
 
     wire [31:0] w_qr_in  [0:15];
     wire [31:0] w_qr_out [0:15];
-
-    always @(posedge i_clk) begin
-        if (!i_rst_n) begin
-            r_valid_p <= 2'd0;
-        end
-        else begin
-            r_valid_p <= {r_valid_p[0], i_valid};
-        end
-    end
 
     cc20_round_map #(
         .P_INVERSE (0)
@@ -49,7 +45,6 @@ module cc20_round_4qr #(
         for (i = 0; i < 4; i = i + 1) begin : g_qr
             cc20_qr_pipe2 u_qr (
                 .i_clk   (i_clk),
-                .i_rst_n (i_rst_n),
 
                 .i_a     (w_qr_in [i * 4 + 0]),
                 .i_b     (w_qr_in [i * 4 + 1]),
@@ -77,8 +72,6 @@ module cc20_round_4qr #(
         .i_diagonal (P_DIAGONAL != 0),
         .o_qr_out   (o_state_out)
     );
-
-    assign o_valid = r_valid_p[1];
 
 endmodule
 

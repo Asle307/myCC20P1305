@@ -1,18 +1,26 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : aead_dsp_stripes.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : Eight-stripe power and key store for the DSP Poly1305 MAC;
+//               issues r^k per stripe and merges stripe results.
+//------------------------------------------------------------------------------
+
 module aead_dsp_stripes (
     input wire         i_clk,
     input wire         i_rst_n,
 
     input wire [129:0] i_power,
     input wire [127:0] i_otk_r,
-    input wire [  2:0] i_power_idx,
+    input wire [  3:0] i_power_idx,
     input wire         i_load_power,
     input wire         i_load_otk,
 
     input wire [134:0] i_mac_x,
-    input wire [  2:0] i_stripe_idx,
-    input wire [  2:0] i_merge_idx,
+    input wire [  3:0] i_stripe_idx,
+    input wire [  3:0] i_merge_idx,
     input wire         i_power_mode,
     input wire         i_merge_mode,
     input wire         i_stream_issue,
@@ -55,18 +63,18 @@ module aead_dsp_stripes (
         end
     endfunction
 
-    (* ram_style = "distributed", ramstyle = "MLAB, no_rw_check" *) reg [129:0] r_power  [0:7];
-    (* ram_style = "distributed", ramstyle = "MLAB, no_rw_check" *) reg [134:0] r_stripe [0:7];
+    (* ram_style = "distributed", ramstyle = "MLAB, no_rw_check" *) reg [129:0] r_power  [0:15];
+    (* ram_style = "distributed", ramstyle = "MLAB, no_rw_check" *) reg [134:0] r_stripe [0:15];
 
     reg [127:0] r_otk;
-    reg [  2:0] r_owner [0:8];
+    reg [  3:0] r_owner [0:8];
     reg [  8:0] r_stream_valid;
-    reg [  7:0] r_stripe_ready;
+    reg [ 15:0] r_stripe_ready;
 
-    wire [  2:0] w_merge_key   = i_stripe_idx - 1'b1 - i_merge_idx;
-    wire [  2:0] w_power_rd    = i_power_mode ? i_power_idx - 1'b1 : (i_merge_mode ? w_merge_key : 3'd7);
-    wire [129:0] w_power       = (w_power_rd == 3'd0) ? {2'b00, r_otk} : r_power[w_power_rd];
-    wire [  2:0] w_stripe_rd   = i_merge_mode ? i_merge_idx : i_stripe_idx;
+    wire [  3:0] w_merge_key   = i_stripe_idx - 1'b1 - i_merge_idx;
+    wire [  3:0] w_power_rd    = i_power_mode ? i_power_idx - 1'b1 : (i_merge_mode ? w_merge_key : 4'd15);
+    wire [129:0] w_power       = (w_power_rd == 4'd0) ? {2'b00, r_otk} : r_power[w_power_rd];
+    wire [  3:0] w_stripe_rd   = i_merge_mode ? i_merge_idx : i_stripe_idx;
     wire [134:0] w_stripe      = r_stripe_ready[w_stripe_rd] ? r_stripe[w_stripe_rd] : 135'd0;
     wire         w_stripe_wr   = i_rst_n && !i_new_frame && i_mac_x_valid && r_stream_valid[8];
 
@@ -77,9 +85,6 @@ module aead_dsp_stripes (
         o_mac_x   = i_power_mode ? f_center_5x26(w_power) : w_stripe;
     end
 
-    // One write and one read address per RAM. No issued beat samples its
-    // stripe on the write edge: 4-of-5 pacing spaces revisits by >=10 cycles.
-    // Power generation and merge also consume only completed writes.
     always @(posedge i_clk) begin
         if (w_stripe_wr) begin
             r_stripe[r_owner[8]] <= i_mac_x;
@@ -96,10 +101,9 @@ module aead_dsp_stripes (
     always @(posedge i_clk) begin
         if (!i_rst_n || i_new_frame) begin
             r_stream_valid <= 9'd0;
-            r_stripe_ready <= 8'd0;
+            r_stripe_ready <= 16'd0;
         end
         else begin
-            // Track each issued stripe through the nine-cycle MAC pipeline.
             r_stream_valid <= {r_stream_valid[7:0], i_stream_issue};
             r_owner[0] <= i_stripe_idx;
             for (j = 1; j < 9; j = j + 1) begin

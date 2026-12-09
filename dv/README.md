@@ -83,7 +83,7 @@ Mỗi case có hậu tố `_enc`, `_dec` hoặc `_bad_<aad|ct|tag>`. Case `_bad_
 
 Tổng cộng 323 case: 145 case mã hóa (`AUTH_OK` mong đợi 0), 145 case giải mã hợp lệ (`AUTH_OK = 1`) và 33 case `_bad_*` (`AUTH_OK = 0`). Chạy trên cả hai biến thể `dsp` và `nodsp` cho 646 lần chạy DMA.
 
-`script/run_sim.py` còn kiểm nhịp ổn định: độ dốc số chu kỳ giữa ca `throughput` ngắn nhất và dài nhất phải không vượt 1.25 chu kỳ cho mỗi 16 B với `dsp` và 10.0 với `nodsp`, cho cả mã hóa và giải mã. Cách đo này không phụ thuộc độ trễ cố định ở đầu và cuối gói.
+`script/run_sim.py` còn kiểm nhịp ổn định: độ dốc số chu kỳ giữa ca `throughput` ngắn nhất và dài nhất phải không vượt 1.0 chu kỳ cho mỗi 16 B với `dsp` và 10.0 với `nodsp`, cho cả mã hóa và giải mã. Cách đo này không phụ thuộc độ trễ cố định ở đầu và cuối gói.
 
 ## Các kiểm tra trong `tb_aead_dma`
 
@@ -108,7 +108,7 @@ CASE <tên> total_cycles=<n> stream_cycles=<n> cyc_per_16b=<x> auth_ok=<0|1> err
 
 `stream_cycles` đếm từ beat đầu tiên được chấp nhận (vào hoặc ra) đến beat ra cuối cùng, tính cả hai đầu. `total_cycles` đếm từ lúc `STAT.BUSY` lên 1 đến khi đọc được `STAT.DONE`, gồm 8 chu kỳ kiểm tra beat thừa và thời gian polling. `cyc_per_16b` bằng `total_cycles` chia số khối 16 byte của payload, nên bao gồm cả độ trễ khởi động và cao hơn ở message ngắn.
 
-Hiệu `stream_cycles` giữa `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte) xác nhận tốc độ ổn định của hai biến thể: `1.25` chu kỳ / 16 B cho `dsp` và `10.0` chu kỳ / 16 B cho `nodsp`, khớp với công thức tính thông lượng trong [docs/benchmarks/README.md](../docs/benchmarks/README.md).
+Hiệu `stream_cycles` giữa `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte) xác nhận tốc độ ổn định của hai biến thể: `1.0` chu kỳ / 16 B cho `dsp` và `10.0` chu kỳ / 16 B cho `nodsp`, khớp với công thức tính thông lượng trong [docs/bench/README.md](../docs/bench/README.md).
 
 ### Stall và negative handshake self-tests
 

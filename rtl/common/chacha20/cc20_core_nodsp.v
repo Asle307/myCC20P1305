@@ -1,5 +1,13 @@
 `default_nettype none
 
+//------------------------------------------------------------------------------
+// File name   : cc20_core_nodsp.v
+// Author      : Asle307
+// Project     : myCC20P1305
+// Description : ChaCha20 block generator for the no-DSP variant: one 2-QR round
+//               shared by two interleaved blocks.
+//------------------------------------------------------------------------------
+
 module cc20_core_nodsp (
     input  wire         i_clk,
     input  wire         i_rst_n,
@@ -15,8 +23,6 @@ module cc20_core_nodsp (
 
     localparam [127:0] LP_CONSTANT = 128'h6b206574_79622d32_3320646e_61707865;
 
-    reg [255:0] r_key;
-    reg [ 95:0] r_nonce;
     reg [ 31:0] r_counter;
     reg [  6:0] r_issue;
     reg         r_active, r_pair, r_exhausted, r_round0;
@@ -29,19 +35,73 @@ module cc20_core_nodsp (
 
     wire [31:0] w_issue_count = r_counter + {31'd0, r_issue[1]};
     wire [ 1:0] w_write_slot  = {r_pair_pipe[1], r_ctx_pipe[1]};
-    wire [511:0] w_init_in  = {r_nonce, w_issue_count, r_key, LP_CONSTANT};
-    wire [511:0] w_round_in = r_round0 ? w_init_in : r_work;
+    wire [511:0] w_init_in  = {i_nonce, w_issue_count, i_key, LP_CONSTANT};
     wire [511:0] w_round_out;
     wire         w_round_valid;
     wire         w_write = w_round_valid && r_final_pipe[1];
 
-    cc20_round_2qr u_round (
+    wire [511:0] w_init_col;
+    wire [511:0] w_work_from_col, w_work_to_diag;
+    wire [511:0] w_work_from_diag, w_work_to_col;
+    wire [511:0] w_block;
+
+    wire [511:0] w_round_in = r_round0  ? w_init_col     :
+                              r_issue[2] ? w_work_to_diag : w_work_to_col;
+
+    cc20_round_map #(
+        .P_INVERSE (0)
+    ) u_init_col (
+        .i_qr_in    (w_init_in),
+        .i_diagonal (1'b0),
+        .o_qr_out   (w_init_col)
+    );
+
+    cc20_round_map #(
+        .P_INVERSE (1)
+    ) u_from_col (
+        .i_qr_in    (r_work),
+        .i_diagonal (1'b0),
+        .o_qr_out   (w_work_from_col)
+    );
+
+    cc20_round_map #(
+        .P_INVERSE (0)
+    ) u_to_diag (
+        .i_qr_in    (w_work_from_col),
+        .i_diagonal (1'b1),
+        .o_qr_out   (w_work_to_diag)
+    );
+
+    cc20_round_map #(
+        .P_INVERSE (1)
+    ) u_from_diag (
+        .i_qr_in    (r_work),
+        .i_diagonal (1'b1),
+        .o_qr_out   (w_work_from_diag)
+    );
+
+    cc20_round_map #(
+        .P_INVERSE (0)
+    ) u_to_col (
+        .i_qr_in    (w_work_from_diag),
+        .i_diagonal (1'b0),
+        .o_qr_out   (w_work_to_col)
+    );
+
+    cc20_round_map #(
+        .P_INVERSE (1)
+    ) u_block (
+        .i_qr_in    (w_round_out),
+        .i_diagonal (1'b1),
+        .o_qr_out   (w_block)
+    );
+
+    cc20_round_nodsp u_round (
         .i_clk       (i_clk),
         .i_rst_n     (i_rst_n && !i_start),
 
         .i_state_in  (w_round_in),
         .i_valid     (r_active),
-        .i_diagonal  (r_issue[2]),
         .i_half      (r_issue[0]),
 
         .o_state_out (w_round_out),
@@ -53,10 +113,10 @@ module cc20_core_nodsp (
         .i_rst_n      (i_rst_n),
         .i_start      (i_start),
 
-        .i_key        (r_key),
-        .i_nonce      (r_nonce),
+        .i_key        (i_key),
+        .i_nonce      (i_nonce),
 
-        .i_block      (w_round_out),
+        .i_block      (w_block),
         .o_full       (w_full),
         .i_write_slot (w_write_slot),
         .i_write      (w_write),
@@ -73,8 +133,6 @@ module cc20_core_nodsp (
             r_round0       <= 1'b0;
         end
         else if (i_start) begin
-            r_key          <= i_key;
-            r_nonce        <= i_nonce;
             r_counter      <= 32'd0;
             r_issue        <= 7'd0;
             r_pair         <= 1'b0;
