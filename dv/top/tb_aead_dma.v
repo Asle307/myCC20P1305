@@ -500,6 +500,45 @@ module tb_aead_dma #(
         end
     endtask
 
+    task check_active_reset;
+        integer cycles;
+        begin
+            axi_write(LP_AAD_LEN, 32'd32);
+            axi_write(LP_CTRL, 32'h00000003);
+            wait_busy;
+
+            @(negedge r_clk);
+            r_s_axis_tdata = 128'd1;
+            r_s_axis_tkeep = 16'hffff;
+            r_s_axis_tvalid = 1'b1;
+            @(posedge r_clk);
+            cycles = 0;
+            while (!w_s_axis_tready && cycles < 500) begin
+                @(posedge r_clk);
+                cycles = cycles + 1;
+            end
+            if (w_s_axis_tready !== 1'b1) begin
+                $display("FAIL: first AAD beat timed out before active reset");
+                r_case_errors = r_case_errors + 1;
+            end
+            @(negedge r_clk);
+            r_s_axis_tvalid = 1'b0;
+
+            axi_read(LP_STAT, r_stat);
+            if (r_stat[3:0] !== 4'b0001) begin
+                $display("FAIL: expected BUSY before active reset, STAT=%08h", r_stat);
+                r_case_errors = r_case_errors + 1;
+            end
+            axi_write(LP_CTRL, 32'h00000004);
+            axi_read(LP_STAT, r_stat);
+            if (r_stat[3:0] !== 4'b0000 || w_m_axis_tvalid !== 1'b0) begin
+                $display("FAIL: expected idle engine after active reset, STAT=%08h", r_stat);
+                r_case_errors = r_case_errors + 1;
+            end
+            r_total_errors = r_total_errors + r_case_errors;
+        end
+    endtask
+
     initial begin
         r_rst_n = 1'b0;
         r_s_axi_wdata = 32'd0;
@@ -535,6 +574,9 @@ module tb_aead_dma #(
         repeat (5) @(posedge r_clk);
         r_rst_n = 1'b1;
         repeat (3) @(posedge r_clk);
+        if (r_only_case == 0 && FAULT_STALL_MODE == 0) begin
+            check_active_reset;
+        end
 
         fd = $fopen(r_case_file, "r");
         if (fd == 0) begin

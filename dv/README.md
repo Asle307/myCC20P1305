@@ -1,19 +1,19 @@
 # Kiểm chứng mô phỏng
 
-Thư mục `dv/` có các nhóm `chacha20/`, `poly1305/`, `aead/`, `top/` và `vectors/`; các mô hình mô phỏng primitive được lấy từ danh sách RTL của regression. Bộ kiểm chứng gồm 3 unit testbench cho từng tầng kiến trúc và một bộ 323 test case DMA chạy trên cả hai biến thể 0-BRAM (`dsp` và `nodsp`, tổng 206 lần chạy DMA) bằng `iverilog` và `vvp`. Script điều phối là `script/run_sim.py` (xem [script/README.md](../script/README.md)).
+Thư mục `dv/` có các nhóm `chacha20/`, `poly1305/`, `aead/`, `top/` và `vectors/`. Bộ kiểm chứng gồm 3 unit testbench cho từng tầng kiến trúc và một bộ 375 test case DMA chạy trên cả hai biến thể 0-BRAM (`dsp` và `nodsp`, tổng 750 lần chạy DMA) bằng `iverilog` và `vvp`. Script điều phối là `script/run_sim.py` (xem [script/README.md](../script/README.md)).
 
 ## Thành phần
 
 | File | Vai trò |
 |---|---|
-| `dv/chacha20/tb_chacha20.v` | Unit testbench kiểm tra `cc20_core_dsp` và `cc20_core_nodsp` theo vector RFC 8439 §2.8.2 (OTK counter 0 và khối counter 1), đánh dấu đạt `TB_CHACHA20_PASS` |
-| `dv/poly1305/tb_poly1305.v` | Unit testbench kiểm tra `p1305_dsp_mac` (40 DSP, gồm cả trường hợp biên `K8 = 2^128`) và `p1305_nodsp` (0 DSP, vector RFC 8439 §2.5.2), đánh dấu đạt `TB_POLY1305_PASS` |
+| `dv/chacha20/tb_chacha20.v` | Unit testbench kiểm tra `cc20_core` dùng chung theo vector RFC 8439 §2.8.2 (OTK counter 0 và khối counter 1), dự phòng stall và flush/restart, đánh dấu đạt `TB_CHACHA20_PASS` |
+| `dv/poly1305/tb_poly1305.v` | Unit testbench kiểm tra `p1305_dsp_mul_fold`, `p1305_dsp_mac` (RFC A.3, N=1..25, K8) và chuỗi KCM `p1305_nodsp_fill/table32/tree26/fold`, đánh dấu đạt `TB_POLY1305_PASS` |
 | `dv/aead/tb_aead_engine.v` | Unit testbench kiểm tra song song `aead_engine_dsp` và `aead_engine_nodsp` trên vector RFC 8439 §2.8.2, đánh dấu đạt `TB_AEAD_ENGINE_PASS` |
 | `dv/top/tb_aead_dma.v` | Testbench cấp hệ thống `tb_aead_dma`, tham số `USE_DSP` (`1` cho `dsp`, `0` cho `nodsp`), tạo DUT `aead_dma` ở tên `u_dut`, đánh dấu đạt `ALL_TESTS_PASS` |
-| `dv/vectors/dma_suite/dma_cases.txt` | Manifest 323 case do `script/run_sim.py` sinh lại ở mỗi lần chạy |
+| `dv/vectors/dma_suite/dma_cases.txt` | Manifest 375 case do `script/run_sim.py` sinh lại ở mỗi lần chạy |
 | `dv/vectors/dma_suite/build/` | Thư mục tạm cho ảnh biên dịch `.vvp` (được dọn sau khi chạy xong) |
 
-Testbench `tb_aead_dma` lái cổng AXI4-Lite bằng các task `axi_write` và `axi_read` (địa chỉ 6 bit): nạp khóa, nonce, `AAD_LEN` và `PL_LEN`, rồi ghi CTRL với START và bit chế độ. Luồng vào và luồng ra là AXI4-Stream 128 bit có `tkeep` 16 bit và `tlast`. Bố cục thanh ghi CTRL, STAT, KEY và NONCE nằm trong [docs/architecture/core_specification.md](../docs/architecture/core_specification.md).
+Testbench `tb_aead_dma` lái cổng AXI4-Lite bằng các task `axi_write` và `axi_read` (địa chỉ 6 bit): nạp khóa, nonce, `AAD_LEN` và `PL_LEN`, rồi ghi CTRL với START và bit chế độ. Luồng vào và luồng ra là AXI4-Stream 128 bit có `tkeep` 16 bit và `tlast`. Bố cục thanh ghi CTRL, STAT, KEY và NONCE nằm trong [đặc tả lõi](../docs/arch/core_specification.md).
 
 Hai biến thể kiểm chứng ở cấp `tb_aead_dma`:
 
@@ -64,7 +64,7 @@ Khung luồng vào là AAD, payload (hoặc ciphertext khi giải mã), rồi th
 | 2 | Nặng: `m_axis_tready` chỉ lên 1 một chu kỳ trong 13 |
 | 3 | Không áp lực ngược, nhưng beat cuối của AAD và của payload (hoặc ciphertext) mang `tkeep` đúng số byte thật thay vì `0xFFFF` |
 
-## Danh mục 323 test case DMA
+## Danh mục 375 test case DMA
 
 Mỗi case có hậu tố `_enc`, `_dec` hoặc `_bad_<aad|ct|tag>`. Case `_bad_*` giải mã dữ liệu bị đảo bit 0 của byte đầu tiên ở AAD, ciphertext hoặc thẻ, và mong đợi `AUTH_OK = 0` trong khi vẫn so khớp plaintext tạm thời ở luồng ra.
 
@@ -81,9 +81,9 @@ Mỗi case có hậu tố `_enc`, `_dec` hoặc `_bad_<aad|ct|tag>`. Case `_bad_
 | `fuzz_<i>` | 220 | 100 bộ (khóa, nonce, AAD 0 đến 80 B, payload 0 đến 300 B) sinh ngẫu nhiên bằng bộ sinh riêng, `bp_mode` 0 hoặc 1, mỗi bộ một case mã hóa và một case giải mã, cộng 20 case `_bad_tag` (mỗi bộ thứ năm). Đối chiếu với thư viện `cryptography` |
 | `session_<i>` | 10 | 5 phiên liên tiếp (payload 0, 1, 16, 129, 257 B, AAD `i + 1` B), mỗi phiên đổi khóa và nonce, mã hóa và giải mã. `SOFT_RST` được ghi trước phiên 1 đến 4 (8 case), phiên 0 không reset |
 
-Tổng cộng 323 case: 145 case mã hóa (`AUTH_OK` mong đợi 0), 145 case giải mã hợp lệ (`AUTH_OK = 1`) và 33 case `_bad_*` (`AUTH_OK = 0`). Chạy trên cả hai biến thể `dsp` và `nodsp` cho 646 lần chạy DMA.
+Tổng cộng 375 case, bao gồm 50 case boundary/cadence từ `adapt8_n1` đến `adapt8_n25` (25 cặp mã hóa/giải mã). Phân loại tổng: 170 case mã hóa (`AUTH_OK` mong đợi 0), 170 case giải mã hợp lệ (`AUTH_OK = 1`), 33 case `_bad_*` (`AUTH_OK = 0`) và 2 ca lỗi khung (`ERR_FRAME = 1`). Chạy trên cả hai biến thể `dsp` và `nodsp` cho 750 lần chạy DMA.
 
-`script/run_sim.py` còn kiểm nhịp ổn định: độ dốc số chu kỳ giữa ca `throughput` ngắn nhất và dài nhất phải không vượt 1.0 chu kỳ cho mỗi 16 B với `dsp` và 10.0 với `nodsp`, cho cả mã hóa và giải mã. Cách đo này không phụ thuộc độ trễ cố định ở đầu và cuối gói.
+`script/run_sim.py` còn kiểm nhịp ổn định: độ dốc số chu kỳ giữa ca `throughput` ngắn nhất và dài nhất phải không vượt 1.00 chu kỳ cho mỗi 16 B ở cả `dsp` và `nodsp`, cho cả mã hóa và giải mã. Cách đo này không phụ thuộc độ trễ cố định ở đầu và cuối gói.
 
 ## Các kiểm tra trong `tb_aead_dma`
 
@@ -93,8 +93,10 @@ Ngoài việc so từng beat ra (`tdata`, `tkeep`, `tlast`) với giá trị mon
 - Trước START, `STAT.BUSY` phải bằng 0. Sau START, `BUSY` phải lên 1 và các cờ `DONE`, `AUTH_OK`, `ERR_FRAME` phải đã bị xóa.
 - Khi `m_axis_tvalid` bật mà `m_axis_tready` thấp, `tvalid`, `tdata`, `tkeep` và `tlast` phải giữ nguyên ở chu kỳ sau.
 - Không có beat ra thừa trong lúc truyền và 8 chu kỳ sau beat cuối.
-- Khi xong, STAT phải đúng: `BUSY = 0`, `DONE = 1`, `AUTH_OK` và `ERR_FRAME` bằng giá trị mong đợi trong manifest (`ERR_FRAME` mong đợi luôn bằng 0 ở bộ này).
+- Khi xong, STAT phải đúng: `BUSY = 0`, `DONE = 1`, `AUTH_OK` và `ERR_FRAME` bằng giá trị mong đợi trong manifest.
 - Watchdog 200,000 chu kỳ cho luồng của mỗi case, polling STAT tối đa 2000 lần, và watchdog toàn cục 50,000,000 chu kỳ.
+
+Trước regression đầy đủ, testbench nhận beat AAD đầu rồi ghi SOFT_RST khi BUSY và kiểm trạng thái về idle. Các ca sau kiểm tra việc khởi động lại bình thường. Hai ca `frame_early_last` và `frame_bad_keep` kiểm lỗi `TLAST` sớm và `TKEEP` sai.
 
 Với case có `do_soft_rst`, testbench ghi `0x4` (`SOFT_RST`) vào CTRL và đợi 3 chu kỳ trước khi cấu hình phiên mới.
 
@@ -108,7 +110,7 @@ CASE <tên> total_cycles=<n> stream_cycles=<n> cyc_per_16b=<x> auth_ok=<0|1> err
 
 `stream_cycles` đếm từ beat đầu tiên được chấp nhận (vào hoặc ra) đến beat ra cuối cùng, tính cả hai đầu. `total_cycles` đếm từ lúc `STAT.BUSY` lên 1 đến khi đọc được `STAT.DONE`, gồm 8 chu kỳ kiểm tra beat thừa và thời gian polling. `cyc_per_16b` bằng `total_cycles` chia số khối 16 byte của payload, nên bao gồm cả độ trễ khởi động và cao hơn ở message ngắn.
 
-Hiệu `stream_cycles` giữa `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte) xác nhận tốc độ ổn định của hai biến thể: `1.0` chu kỳ / 16 B cho `dsp` và `10.0` chu kỳ / 16 B cho `nodsp`, khớp với công thức tính thông lượng trong [docs/bench/README.md](../docs/bench/README.md).
+Hiệu `stream_cycles` giữa `throughput_p16384` và `throughput_p4096` (cùng AAD 16 B, chênh nhau 768 khối 16 byte) xác nhận tốc độ ổn định của hai biến thể: `1.00` chu kỳ / 16 B cho cả `dsp` và `nodsp`, khớp với công thức tính thông lượng trong [docs/bench/README.md](../docs/bench/README.md).
 
 ### Stall và negative handshake self-tests
 

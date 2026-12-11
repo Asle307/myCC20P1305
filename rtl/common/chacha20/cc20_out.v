@@ -1,14 +1,13 @@
 `default_nettype none
 
 //------------------------------------------------------------------------------
-// File name   : cc20_out_dsp.v
+// File name   : cc20_out.v
 // Author      : Asle307
 // Project     : myCC20P1305
-// Description : Output stage of the DSP ChaCha20 core: adds the initial state,
-//               splits the one-time key and writes keystream words.
+// Description : Formats the one-time key and keystream for the shared ChaCha20 core.
 //------------------------------------------------------------------------------
 
-module cc20_out_dsp (
+module cc20_out (
     input  wire         i_clk,
     input  wire         i_rst_n,
     input  wire         i_flush,

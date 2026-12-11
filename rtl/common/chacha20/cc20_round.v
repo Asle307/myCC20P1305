@@ -1,14 +1,13 @@
 `default_nettype none
 
 //------------------------------------------------------------------------------
-// File name   : cc20_round_dsp.v
+// File name   : cc20_round.v
 // Author      : Asle307
 // Project     : myCC20P1305
-// Description : ChaCha20 round for the DSP variant: four quarter rounds, one
-//               column or diagonal round per clock.
+// Description : Column or diagonal round of the shared ChaCha20 core.
 //------------------------------------------------------------------------------
 
-module cc20_round_dsp #(
+module cc20_round #(
     parameter P_DIAGONAL = 0
 ) (
     input  wire         i_clk,
@@ -18,7 +17,7 @@ module cc20_round_dsp #(
     output wire [511:0] o_state_out
 );
 
-    // No valid here: cc20_core_dsp tracks which ring slot holds a block.
+    // No valid here: cc20_core tracks which ring slot holds a block.
 
     wire [511:0] w_map_in;
     wire [511:0] w_map_out;
