@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<wave_config>
+  <wave_state/>
+  <db_ref_list>
+    <db_ref path="tb_aead_behav.wdb" id="1">
+      <top_modules><top_module name="tb_aead"/></top_modules>
+    </db_ref>
+  </db_ref_list>
+  <zoom_setting><ZoomStartTime time="0fs"/><ZoomEndTime time="1550000ps"/><Cursor1Time time="1440000ps"/></zoom_setting>
+  <column_width_setting><NameColumnWidth column_width="175"/><ValueColumnWidth column_width="267"/></column_width_setting>
+  <wave_markers>
+    <marker label="START" time="35000"/>
+    <marker label="DONE" time="1445000"/>
+  </wave_markers>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/i_clk">
+    <obj_property name="ElementShortName">i_clk</obj_property>
+    <obj_property name="ObjectShortName">i_clk</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/i_rst_n">
+    <obj_property name="ElementShortName">i_rst_n</obj_property>
+    <obj_property name="ObjectShortName">i_rst_n</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/w_start">
+    <obj_property name="DisplayName">label</obj_property>
+    <obj_property name="label">START (w_start)</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/w_stop">
+    <obj_property name="DisplayName">label</obj_property>
+    <obj_property name="label">DONE (w_stop)</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/i_cmd_valid">
+    <obj_property name="ElementShortName">i_cmd_valid</obj_property>
+    <obj_property name="ObjectShortName">i_cmd_valid</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/o_cmd_ready">
+    <obj_property name="ElementShortName">o_cmd_ready</obj_property>
+    <obj_property name="ObjectShortName">o_cmd_ready</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/i_valid">
+    <obj_property name="ElementShortName">i_valid</obj_property>
+    <obj_property name="ObjectShortName">i_valid</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/o_ready">
+    <obj_property name="ElementShortName">o_ready</obj_property>
+    <obj_property name="ObjectShortName">o_ready</obj_property>
+  </wvobject>
+  <wvobject type="array" fp_name="/tb_aead/u_dut/i_data">
+    <obj_property name="ElementShortName">i_data</obj_property>
+    <obj_property name="ObjectShortName">i_data</obj_property>
+    <obj_property name="Radix">HEXRADIX</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/o_valid">
+    <obj_property name="ElementShortName">o_valid</obj_property>
+    <obj_property name="ObjectShortName">o_valid</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/i_ready">
+    <obj_property name="ElementShortName">i_ready</obj_property>
+    <obj_property name="ObjectShortName">i_ready</obj_property>
+  </wvobject>
+  <wvobject type="array" fp_name="/tb_aead/u_dut/o_data">
+    <obj_property name="ElementShortName">o_data</obj_property>
+    <obj_property name="ObjectShortName">o_data</obj_property>
+    <obj_property name="Radix">HEXRADIX</obj_property>
+  </wvobject>
+  <wvobject type="array" fp_name="/tb_aead/u_dut/o_keep">
+    <obj_property name="ElementShortName">o_keep</obj_property>
+    <obj_property name="ObjectShortName">o_keep</obj_property>
+    <obj_property name="Radix">HEXRADIX</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/o_last">
+    <obj_property name="ElementShortName">o_last</obj_property>
+    <obj_property name="ObjectShortName">o_last</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/o_tag_valid">
+    <obj_property name="ElementShortName">o_tag_valid</obj_property>
+    <obj_property name="ObjectShortName">o_tag_valid</obj_property>
+  </wvobject>
+  <wvobject type="logic" fp_name="/tb_aead/u_dut/i_tag_ready">
+    <obj_property name="ElementShortName">i_tag_ready</obj_property>
+    <obj_property name="ObjectShortName">i_tag_ready</obj_property>
+  </wvobject>
+  <wvobject type="array" fp_name="/tb_aead/u_dut/o_tag">
+    <obj_property name="ElementShortName">o_tag</obj_property>
+    <obj_property name="ObjectShortName">o_tag</obj_property>
+    <obj_property name="Radix">HEXRADIX</obj_property>
+  </wvobject>
+</wave_config>

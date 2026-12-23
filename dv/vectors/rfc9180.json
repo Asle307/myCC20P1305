@@ -1,0 +1,436 @@
+{
+    "aead": [
+        {
+            "id": "RFC9180-A.2.1.1#0",
+            "key": "ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91",
+            "nonce": "5c4d98150661b848853b547f",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "1c5250d8034ec2b784ba2cfd69dbdb8af406cfe3ff938e131f0def8c8b",
+            "tag": "60b4db21993c62ce81883d2dd1b51a28"
+        },
+        {
+            "id": "RFC9180-A.2.1.1#1",
+            "key": "ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91",
+            "nonce": "5c4d98150661b848853b547e",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "6b53c051e4199c518de79594e1c4ab18b96f081549d45ce015be002090",
+            "tag": "bb119e85285337cc95ba5f59992dc98c"
+        },
+        {
+            "id": "RFC9180-A.2.1.1#2",
+            "key": "ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91",
+            "nonce": "5c4d98150661b848853b547d",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "71146bd6795ccc9c49ce25dda112a48f202ad220559502cef1f34271e0",
+            "tag": "cb4b02b4f10ecac6f48c32f878fae86b"
+        },
+        {
+            "id": "RFC9180-A.2.1.1#4",
+            "key": "ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91",
+            "nonce": "5c4d98150661b848853b547b",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "63357a2aa291f5a4e5f27db6baa2af8cf77427c7c1a909e0b37214dd47",
+            "tag": "db122bb153495ff0b02e9e54a50dbe16"
+        },
+        {
+            "id": "RFC9180-A.2.1.1#255",
+            "key": "ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91",
+            "nonce": "5c4d98150661b848853b5480",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "18ab939d63ddec9f6ac2b60d61d36a7375d2070c9b683861110757062c",
+            "tag": "52b8880a5f6b3936da9cd6c23ef2a95c"
+        },
+        {
+            "id": "RFC9180-A.2.1.1#256",
+            "key": "ad2744de8e17f4ebba575b3f5f5a8fa1f69c2a07f6e7500bc60ca6e3e3ec1c91",
+            "nonce": "5c4d98150661b848853b557f",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "7a4a13e9ef23978e2c520fd4d2e757514ae160cd0cd05e556ef692370c",
+            "tag": "a53076214c0c40d4c728d6ed9e727a5b"
+        },
+        {
+            "id": "RFC9180-A.2.2.1#0",
+            "key": "600d2fdb0313a7e5c86a9ce9221cd95bed069862421744cfb4ab9d7203a9c019",
+            "nonce": "112e0465562045b7368653e7",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "4a177f9c0d6f15cfdf533fb65bf84aecdc6ab16b8b85b4cf65a370e07f",
+            "tag": "c1d78d28fb073214525276f4a89608ff"
+        },
+        {
+            "id": "RFC9180-A.2.2.1#1",
+            "key": "600d2fdb0313a7e5c86a9ce9221cd95bed069862421744cfb4ab9d7203a9c019",
+            "nonce": "112e0465562045b7368653e6",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "5c3cabae2f0b3e124d8d864c116fd8f20f3f56fda988c3573b40b09997",
+            "tag": "fd6c769e77c8eda6cda4f947f5b704a8"
+        },
+        {
+            "id": "RFC9180-A.2.2.1#2",
+            "key": "600d2fdb0313a7e5c86a9ce9221cd95bed069862421744cfb4ab9d7203a9c019",
+            "nonce": "112e0465562045b7368653e5",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "14958900b44bdae9cbe5a528bf933c5c990dbb8e282e6e495adf8205d1",
+            "tag": "9da9eb270e3a6f1e0613ab7e757962a4"
+        },
+        {
+            "id": "RFC9180-A.2.2.1#4",
+            "key": "600d2fdb0313a7e5c86a9ce9221cd95bed069862421744cfb4ab9d7203a9c019",
+            "nonce": "112e0465562045b7368653e3",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "c2a7bc09ddb853cf2effb6e8d058e346f7fe0fb3476528c80db6b69841",
+            "tag": "5c5f8c50b68a9a355609e96d2117f8d3"
+        },
+        {
+            "id": "RFC9180-A.2.2.1#255",
+            "key": "600d2fdb0313a7e5c86a9ce9221cd95bed069862421744cfb4ab9d7203a9c019",
+            "nonce": "112e0465562045b736865318",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "2414d0788e4bc39a59a26d7bd5d78e111c317d44c37bd5a4c2a1235f2d",
+            "tag": "dc2085c487d406490e75210c958724a7"
+        },
+        {
+            "id": "RFC9180-A.2.2.1#256",
+            "key": "600d2fdb0313a7e5c86a9ce9221cd95bed069862421744cfb4ab9d7203a9c019",
+            "nonce": "112e0465562045b7368652e7",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "c567ae1c3f0f75abe1dd9e4532b422600ed4a6e5b9484dafb1e43ab9f5",
+            "tag": "fd662b28c00e2e81d3cde955dae7e218"
+        },
+        {
+            "id": "RFC9180-A.2.3.1#0",
+            "key": "b071fd1136680600eb447a845a967d35e9db20749cdf9ce098bcc4deef4b1356",
+            "nonce": "d20577dff16d7cea2c4bf780",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "ab1a13c9d4f01a87ec3440dbd756e2677bd2ecf9df0ce7ed73869b98e0",
+            "tag": "0c09be111cb9fdf077347aeb88e61bdf"
+        },
+        {
+            "id": "RFC9180-A.2.3.1#1",
+            "key": "b071fd1136680600eb447a845a967d35e9db20749cdf9ce098bcc4deef4b1356",
+            "nonce": "d20577dff16d7cea2c4bf781",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "3265c7807ffff7fdace21659a2c6ccffee52a26d270c76468ed74202a6",
+            "tag": "5478bfaedfff9c2b7634e24f10b71016"
+        },
+        {
+            "id": "RFC9180-A.2.3.1#2",
+            "key": "b071fd1136680600eb447a845a967d35e9db20749cdf9ce098bcc4deef4b1356",
+            "nonce": "d20577dff16d7cea2c4bf782",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "3aadee86ad2a05081ea860033a9d09dbccb4acac2ded0891da40f51d4d",
+            "tag": "f19925f7a767b076a5cbc9355c8fd35e"
+        },
+        {
+            "id": "RFC9180-A.2.3.1#4",
+            "key": "b071fd1136680600eb447a845a967d35e9db20749cdf9ce098bcc4deef4b1356",
+            "nonce": "d20577dff16d7cea2c4bf784",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "502ecccd5c2be3506a081809cc58b43b94f77cbe37b8b31712d9e21c9e",
+            "tag": "61aa6946a8e922f54eae630f88eb8033"
+        },
+        {
+            "id": "RFC9180-A.2.3.1#255",
+            "key": "b071fd1136680600eb447a845a967d35e9db20749cdf9ce098bcc4deef4b1356",
+            "nonce": "d20577dff16d7cea2c4bf77f",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "652e597ba20f3d9241cda61f33937298b1169e6adf72974bbe45429750",
+            "tag": "2eb4be132e1c5064702fc165c2ddbde8"
+        },
+        {
+            "id": "RFC9180-A.2.3.1#256",
+            "key": "b071fd1136680600eb447a845a967d35e9db20749cdf9ce098bcc4deef4b1356",
+            "nonce": "d20577dff16d7cea2c4bf680",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "3be14e8b3bbd1028cf2b7d0a691dbbeff71321e7dec92d3c2cfb30a099",
+            "tag": "4ab246af76168480285a60037b4ba13a"
+        },
+        {
+            "id": "RFC9180-A.2.4.1#0",
+            "key": "49c7e6d7d2d257aded2a746fe6a9bf12d4de8007c4862b1fdffe8c35fb65054c",
+            "nonce": "abac79931e8c1bcb8a23960a",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "9aa52e29274fc6172e38a4461361d2342585d3aeec67fb3b721ecd63f0",
+            "tag": "59577c7fe886be0ede01456ebc67d597"
+        },
+        {
+            "id": "RFC9180-A.2.4.1#1",
+            "key": "49c7e6d7d2d257aded2a746fe6a9bf12d4de8007c4862b1fdffe8c35fb65054c",
+            "nonce": "abac79931e8c1bcb8a23960b",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "59460bacdbe7a920ef2806a74937d5a691d6d5062d7daafcad7db7e4d8",
+            "tag": "c649adffe575c1889c5c2e3a49af8e3e"
+        },
+        {
+            "id": "RFC9180-A.2.4.1#2",
+            "key": "49c7e6d7d2d257aded2a746fe6a9bf12d4de8007c4862b1fdffe8c35fb65054c",
+            "nonce": "abac79931e8c1bcb8a239608",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "5688ff6a03ba26ae936044a5c800f286fb5d1eccdd2a0f268f6ff9773b",
+            "tag": "51169318d1a1466bb36263415071db00"
+        },
+        {
+            "id": "RFC9180-A.2.4.1#4",
+            "key": "49c7e6d7d2d257aded2a746fe6a9bf12d4de8007c4862b1fdffe8c35fb65054c",
+            "nonce": "abac79931e8c1bcb8a23960e",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "d936b7a01f5c7dc4c3dc04e322cc694684ee18dd71719196874e5235ae",
+            "tag": "d3cfb06cadcd3bc7da0877488d7c551d"
+        },
+        {
+            "id": "RFC9180-A.2.4.1#255",
+            "key": "49c7e6d7d2d257aded2a746fe6a9bf12d4de8007c4862b1fdffe8c35fb65054c",
+            "nonce": "abac79931e8c1bcb8a2396f5",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "4d4c462f7b9b637eaf1f4e15e325b7bc629c0af6e3073422c86064cc3c",
+            "tag": "98cff87300f054fd56dd57dc34358beb"
+        },
+        {
+            "id": "RFC9180-A.2.4.1#256",
+            "key": "49c7e6d7d2d257aded2a746fe6a9bf12d4de8007c4862b1fdffe8c35fb65054c",
+            "nonce": "abac79931e8c1bcb8a23970a",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "9b7f84224922d2a9edd7b2c2057f3bcf3a547f17570575e626202e593b",
+            "tag": "fdd99e9878a1af9e41ded58c7fb77d2f"
+        },
+        {
+            "id": "RFC9180-A.5.1.1#0",
+            "key": "a8f45490a92a3b04d1dbf6cf2c3939ad8bfc9bfcb97c04bffe116730c9dfe3fc",
+            "nonce": "726b4390ed2209809f58c693",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "6469c41c5c81d3aa85432531ecf6460ec945bde1eb428cb2fedf7a29f5",
+            "tag": "a685b4ccb0d057f03ea2952a27bb458b"
+        },
+        {
+            "id": "RFC9180-A.5.1.1#1",
+            "key": "a8f45490a92a3b04d1dbf6cf2c3939ad8bfc9bfcb97c04bffe116730c9dfe3fc",
+            "nonce": "726b4390ed2209809f58c692",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "f1564199f7e0e110ec9c1bcdde332177fc35c1adf6e57f8d1df2402222",
+            "tag": "7ffa8716862dbda2b1dc546c9d114374"
+        },
+        {
+            "id": "RFC9180-A.5.1.1#2",
+            "key": "a8f45490a92a3b04d1dbf6cf2c3939ad8bfc9bfcb97c04bffe116730c9dfe3fc",
+            "nonce": "726b4390ed2209809f58c691",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "39de89728bcb774269f882af8dc5369e4f3d6322d986e872b3a8d074c7",
+            "tag": "c18e8549ff3f85b6d6592ff87c3f310c"
+        },
+        {
+            "id": "RFC9180-A.5.1.1#4",
+            "key": "a8f45490a92a3b04d1dbf6cf2c3939ad8bfc9bfcb97c04bffe116730c9dfe3fc",
+            "nonce": "726b4390ed2209809f58c697",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "bc104a14fbede0cc79eeb826ea0476ce87b9c928c36e5e34dc9b6905d9",
+            "tag": "1473ec369a08b1a25d305dd45c6c5f80"
+        },
+        {
+            "id": "RFC9180-A.5.1.1#255",
+            "key": "a8f45490a92a3b04d1dbf6cf2c3939ad8bfc9bfcb97c04bffe116730c9dfe3fc",
+            "nonce": "726b4390ed2209809f58c66c",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "8f2814a2c548b3be50259713c6724009e092d37789f6856553d61df23e",
+            "tag": "bc079235f710e6af3c3ca6eaba7c7c6c"
+        },
+        {
+            "id": "RFC9180-A.5.1.1#256",
+            "key": "a8f45490a92a3b04d1dbf6cf2c3939ad8bfc9bfcb97c04bffe116730c9dfe3fc",
+            "nonce": "726b4390ed2209809f58c793",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "b45b69d419a9be7219d8c94365b89ad6951caf4576ea4774ea40e9b704",
+            "tag": "7a09d6537d1aa2f7c12d6ae4b729b4d0"
+        },
+        {
+            "id": "RFC9180-A.5.2.1#0",
+            "key": "6d61cb330b7771168c8619498e753f16198aad9566d1f1c6c70e2bc1a1a8b142",
+            "nonce": "0de7655fb65e1cd51a38864e",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "21433eaff24d7706f3ed5b9b2e709b07230e2b11df1f2b1fe07b3c70d5",
+            "tag": "948a53d6fa5c8bed194020bd9df0877b"
+        },
+        {
+            "id": "RFC9180-A.5.2.1#1",
+            "key": "6d61cb330b7771168c8619498e753f16198aad9566d1f1c6c70e2bc1a1a8b142",
+            "nonce": "0de7655fb65e1cd51a38864f",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "c74a764b4892072ea8c2c56b9bcd46c7f1e9ca8cb0a263f8b40c2ba59a",
+            "tag": "c9c857033f176019562218769d3e0452"
+        },
+        {
+            "id": "RFC9180-A.5.2.1#2",
+            "key": "6d61cb330b7771168c8619498e753f16198aad9566d1f1c6c70e2bc1a1a8b142",
+            "nonce": "0de7655fb65e1cd51a38864c",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "dc8cd68863474d6e9cbb6a659335a86a54e036249d41acf909e738c847",
+            "tag": "ff2bd36fe3fcacda4ededa7032c0a220"
+        },
+        {
+            "id": "RFC9180-A.5.2.1#4",
+            "key": "6d61cb330b7771168c8619498e753f16198aad9566d1f1c6c70e2bc1a1a8b142",
+            "nonce": "0de7655fb65e1cd51a38864a",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "cd54a8576353b1b9df366cb0cc042e46eef6f4cf01e205fe7d47e306b2",
+            "tag": "fdd90f7185f289a26c613ca094e3be10"
+        },
+        {
+            "id": "RFC9180-A.5.2.1#255",
+            "key": "6d61cb330b7771168c8619498e753f16198aad9566d1f1c6c70e2bc1a1a8b142",
+            "nonce": "0de7655fb65e1cd51a3886b1",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "6324570c9d542c70c7e70570c1d8f4c52a89484746bf0625441890eded",
+            "tag": "cc80c24ef2301c38bfd34d689d19f67d"
+        },
+        {
+            "id": "RFC9180-A.5.2.1#256",
+            "key": "6d61cb330b7771168c8619498e753f16198aad9566d1f1c6c70e2bc1a1a8b142",
+            "nonce": "0de7655fb65e1cd51a38874e",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "1ea6326c8098ed0437a553c466550114fb2ca1412cca7de98709b9ccdf",
+            "tag": "19206e52c3d39180e2cf62b3e9f4baf4"
+        },
+        {
+            "id": "RFC9180-A.5.3.1#0",
+            "key": "cf292f8a4313280a462ce55cde05b5aa5744fe4ca89a5d81b0146a5eaca8092d",
+            "nonce": "7e45c21e20e869ae00492123",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "25881f219935eec5ba70d7b421f13c35005734f3e4d959680270f55d71",
+            "tag": "e2f5cb3bd2daced2770bf3d9d4916872"
+        },
+        {
+            "id": "RFC9180-A.5.3.1#1",
+            "key": "cf292f8a4313280a462ce55cde05b5aa5744fe4ca89a5d81b0146a5eaca8092d",
+            "nonce": "7e45c21e20e869ae00492122",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "653f0036e52a376f5d2dd85b3204b55455b7835c231255ae098d09ed13",
+            "tag": "8719b97185129786338ab6543f753193"
+        },
+        {
+            "id": "RFC9180-A.5.3.1#2",
+            "key": "cf292f8a4313280a462ce55cde05b5aa5744fe4ca89a5d81b0146a5eaca8092d",
+            "nonce": "7e45c21e20e869ae00492121",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "60878706117f22180c788e62df6a595bc41906096a11a9513e84f0141e",
+            "tag": "43239e81a98d7a235abc64112fcb8ddd"
+        },
+        {
+            "id": "RFC9180-A.5.3.1#4",
+            "key": "cf292f8a4313280a462ce55cde05b5aa5744fe4ca89a5d81b0146a5eaca8092d",
+            "nonce": "7e45c21e20e869ae00492127",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "0f9094dd08240b5fa7a388b824d19d5b4b1e126cebfd67a062c32f9ba9",
+            "tag": "f1f3866cc38de7df2702626e2ab65c0f"
+        },
+        {
+            "id": "RFC9180-A.5.3.1#255",
+            "key": "cf292f8a4313280a462ce55cde05b5aa5744fe4ca89a5d81b0146a5eaca8092d",
+            "nonce": "7e45c21e20e869ae004921dc",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "dd29319e08135c5f8401d6537a364e92172c0e3f095f3fd18923881d11",
+            "tag": "c0a6839345dd0b54acd0edd8f8344792"
+        },
+        {
+            "id": "RFC9180-A.5.3.1#256",
+            "key": "cf292f8a4313280a462ce55cde05b5aa5744fe4ca89a5d81b0146a5eaca8092d",
+            "nonce": "7e45c21e20e869ae00492023",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "e2276ec5047bc4b6ed57d6da7da2fb47a77502f0a30f17d040247c73da",
+            "tag": "336d722bc6c89adf68396a0912c6d152"
+        },
+        {
+            "id": "RFC9180-A.5.4.1#0",
+            "key": "31e140c8856941315d4067239fdc4ebe077fbf45a6fc78a61e7a6c8b3bacb10a",
+            "nonce": "75838a8010d2e4760254dd56",
+            "aad": "436f756e742d30",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "9eadfa0f954835e7e920ffe56dec6b31a046271cf71fdda55db72926e1",
+            "tag": "d8fae94cc6280fcfabd8db71eaa65c05"
+        },
+        {
+            "id": "RFC9180-A.5.4.1#1",
+            "key": "31e140c8856941315d4067239fdc4ebe077fbf45a6fc78a61e7a6c8b3bacb10a",
+            "nonce": "75838a8010d2e4760254dd57",
+            "aad": "436f756e742d31",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "e357ad10d75240224d4095c9f6150a2ed2179c0f878e4f2db8ca95d365",
+            "tag": "d174d059ff8c3eb38ea9a65cfc8eaeb8"
+        },
+        {
+            "id": "RFC9180-A.5.4.1#2",
+            "key": "31e140c8856941315d4067239fdc4ebe077fbf45a6fc78a61e7a6c8b3bacb10a",
+            "nonce": "75838a8010d2e4760254dd54",
+            "aad": "436f756e742d32",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "2fa56d00f8dd479d67a2ec3308325cf3bbccaf102a64ffccdb006bd7dc",
+            "tag": "b932685b9a7b49cdc094a85fec1da5ef"
+        },
+        {
+            "id": "RFC9180-A.5.4.1#4",
+            "key": "31e140c8856941315d4067239fdc4ebe077fbf45a6fc78a61e7a6c8b3bacb10a",
+            "nonce": "75838a8010d2e4760254dd52",
+            "aad": "436f756e742d34",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "1fe9d6db14965003ed81a39abf240f9cd7c5a454bca0d69ef9a2de16d5",
+            "tag": "37364fbbf110b9ef11fa4a7a0172f0ce"
+        },
+        {
+            "id": "RFC9180-A.5.4.1#255",
+            "key": "31e140c8856941315d4067239fdc4ebe077fbf45a6fc78a61e7a6c8b3bacb10a",
+            "nonce": "75838a8010d2e4760254dda9",
+            "aad": "436f756e742d323535",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "eaf4041a5c9122b22d1f8d698eeffe45d64b4ae33d0ddca3a4cdf4a5f5",
+            "tag": "95acc95a1a9334d06cc4d000df6aaad6"
+        },
+        {
+            "id": "RFC9180-A.5.4.1#256",
+            "key": "31e140c8856941315d4067239fdc4ebe077fbf45a6fc78a61e7a6c8b3bacb10a",
+            "nonce": "75838a8010d2e4760254dc56",
+            "aad": "436f756e742d323536",
+            "plaintext": "4265617574792069732074727574682c20747275746820626561757479",
+            "ciphertext": "fb857f4185ce5286c1a52431867537204963ea66a3eee8d2a74419fd87",
+            "tag": "51faee066d08277ac7880473aa4143ba"
+        }
+    ]
+}
