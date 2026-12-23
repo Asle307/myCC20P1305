@@ -1,0 +1,95 @@
+\chapter{THUẬT TOÁN CHACHA20-POLY1305}
+
+\section{Mã hóa có xác thực}
+
+AEAD mã hóa payload và bảo vệ tính toàn vẹn của cả payload lẫn dữ liệu đi kèm (AAD). Chẳng hạn, tiêu đề gói tin có thể được truyền công khai dưới dạng AAD nhưng vẫn được xác thực cùng nội dung gói.
+
+Trong ChaCha20-Poly1305, Poly1305 luôn xác thực \textit{ciphertext}. Vì vậy, ở chiều mã hóa, đầu vào của Poly1305 lấy sau phép XOR; ở chiều giải mã, đầu vào này lấy trước phép XOR (Hình~\ref{fig:ch1-aead-flow}). Lõi có thể tạo \textit{plaintext} trong khi tính lại tag, nhưng ứng dụng chỉ được sử dụng dữ liệu đó khi tag khớp.
+
+\section{Cấu trúc ChaCha20-Poly1305}
+
+Với khóa $K$ dài 256 bit và nonce $N$ dài 96 bit, ChaCha20 dành khối $c=0$ để sinh khóa dùng một lần cho Poly1305. Hai nhóm 16 byte đầu lần lượt cho $r_0$ và $s$. Từ $c=1$, mỗi khối cung cấp 64 byte keystream để XOR với payload. Dùng lại nonce với cùng khóa sẽ lặp cả keystream lẫn khóa Poly1305~\cite{rfc}.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch1-aead-flow.pdf}
+\caption{Luồng dữ liệu khi mã hóa và giải mã theo RFC~8439.}\label{fig:ch1-aead-flow}
+\end{figure}
+
+\section{ChaCha20}
+
+Trạng thái ban đầu $S_0$ gồm 16 từ 32 bit. Hàng đầu là chuỗi \texttt{expand 32-byte k}; ba hàng còn lại chứa khóa, bộ đếm và nonce. Các từ được đọc theo thứ tự little-endian.
+\begin{equation}\label{eq:cc20-matrix}
+S_0 =
+\begin{pmatrix}
+x_0 & x_1 & x_2 & x_3 \\
+x_4 & x_5 & x_6 & x_7 \\
+x_8 & x_9 & x_{10} & x_{11} \\
+x_{12} & x_{13} & x_{14} & x_{15}
+\end{pmatrix}
+=
+\begin{pmatrix}
+\texttt{61707865} & \texttt{3320646e} & \texttt{79622d32} & \texttt{6b206574} \\
+k_0 & k_1 & k_2 & k_3 \\
+k_4 & k_5 & k_6 & k_7 \\
+c & n_0 & n_1 & n_2
+\end{pmatrix}.
+\end{equation}
+
+Mỗi Quarter-Round (QR) cập nhật bốn từ theo thứ tự sau:
+\begin{equation}\label{eq:qr}
+\begin{aligned}
+a &\leftarrow a \boxplus b, & d &\leftarrow (d \oplus a) \lll 16, \\
+c &\leftarrow c \boxplus d, & b &\leftarrow (b \oplus c) \lll 12, \\
+a &\leftarrow a \boxplus b, & d &\leftarrow (d \oplus a) \lll 8, \\
+c &\leftarrow c \boxplus d, & b &\leftarrow (b \oplus c) \lll 7.
+\end{aligned}
+\end{equation}
+
+ChaCha20 thực hiện 10 cặp vòng cột và vòng chéo. Trong một vòng, bốn QR tác động lên các nhóm từ rời nhau nên có thể chạy song song. Giữa hai vòng liên tiếp, cách ghép nhóm thay đổi (Hình~\ref{fig:ch1-cc20-rounds}).
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch1-cc20-rounds.pdf}
+\caption{Nhóm từ của bốn QR trong vòng cột và vòng chéo.}\label{fig:ch1-cc20-rounds}
+\end{figure}
+
+Sau vòng thứ 20, phép feed-forward cộng từng từ với giá trị ban đầu. Ghép 16 từ kết quả theo thứ tự LE32 thu được một khối 64 byte:
+\begin{equation}\label{eq:cc20-ff}
+Z_i = x_i^{(20)} \boxplus x_i^{(0)}, \qquad i = 0, 1, \dots, 15.
+\end{equation}
+
+\section{Poly1305}
+
+Poly1305 tính giá trị đa thức theo modulo $p=2^{130}-5$. Trong hai nửa khóa, chỉ $r_0$ được áp mask clamping. Phép này cố định 22 bit bằng 0 và giới hạn $r<2^{124}$:
+\begin{equation}\label{eq:clamp}
+r = r_0 \ \& \ \texttt{0x0ffffffc0ffffffc0ffffffc0fffffff}.
+\end{equation}
+
+Chuỗi xác thực $D$ gồm AAD và \textit{ciphertext} được đệm riêng, theo sau là hai độ dài tính bằng byte trước khi đệm:
+\begin{equation}\label{eq:mac-input}
+D = A \parallel \operatorname{pad16}(A) \parallel C \parallel \operatorname{pad16}(C) \parallel \operatorname{LE64}(L_A) \parallel \operatorname{LE64}(L_P).
+\end{equation}
+
+Hàm $\operatorname{pad16}$ chỉ bổ sung byte 0 nếu độ dài chưa chia hết cho 16. Vì vậy, cả $q=|D|/16$ khối $B_i$ đều đủ 16 byte. Đọc mỗi khối thành số nguyên $B_i$ theo thứ tự little-endian, ta có $M_i=B_i+2^{128}$. Vị trí bit bổ sung không phụ thuộc độ dài payload.
+
+Với $h_0=0$, mỗi bước tích lũy phụ thuộc trực tiếp vào $h_i$:
+\begin{equation}\label{eq:p1305-step}
+h_{i+1} = \bigl((h_i + M_i) \cdot r\bigr) \bmod (2^{130} - 5), \qquad i = 0, 1, \dots, q-1.
+\end{equation}
+
+Do $2^{130}\equiv 5\pmod p$, phần vượt quá 130 bit có thể nhân với 5 rồi cộng vào phần thấp bằng phép dịch và cộng. Sau khi rút gọn $h_q$ về $[0,p-1]$, Poly1305 cộng $s$ để tạo tag 128 bit:
+\begin{equation}\label{eq:p1305-tag}
+T = (h_q + s) \bmod 2^{128}.
+\end{equation}
+
+\section{Gói kiểm thử RFC 8439 §2.8.2}
+
+Gói này có 12 byte AAD và 114 byte payload. ChaCha20 cần hai khối keystream, còn Poly1305 xử lý $16+128+16=160$ byte, tương ứng 10 khối (Hình~\ref{fig:ch1-rfc-packet}).
+
+Hai byte cuối của \textit{ciphertext} là \texttt{61 16}. DMA chỉ được ghi hai byte này ở beat cuối, trong khi Poly1305 vẫn cần đủ 16 byte cho $M_8$. Vì vậy, cùng một beat có mask ghi \texttt{0x0003} trên bus và 14 byte đệm bằng 0 ở đầu vào bộ xác thực. Khối $M_9$ lưu hai độ dài gốc là 12 và 114.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch1-rfc-packet.pdf}
+\caption{Chuỗi byte đầu vào Poly1305 của gói RFC~8439 §2.8.2, trước khi thêm bit $2^{128}$.}\label{fig:ch1-rfc-packet}
+\end{figure}
+
+Tag dùng để đối chiếu với kết quả mô phỏng và đo trên bo, theo thứ tự byte trong bộ nhớ, là \texttt{1a e1 0b 59 4f 09 e2 6a 7e 90 2e cb d0 60 06 91}.

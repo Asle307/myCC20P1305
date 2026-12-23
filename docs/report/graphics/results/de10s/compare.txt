@@ -1,0 +1,17 @@
+RFC8439-2.8.2 | low 64 bits only | byte order in memory
+plaintext  T+55  offset=0  expected=4c61646965732061  actual=4c61646965732061  PASS
+plaintext  T+57  offset=16  expected=656d656e206f6620  actual=656d656e206f6620  PASS
+plaintext  T+58  offset=32  expected=73206f6620273939  actual=73206f6620273939  PASS
+plaintext  T+60  offset=48  expected=6f756c64206f6666  actual=6f756c64206f6666  PASS
+plaintext  T+61  offset=64  expected=6e6c79206f6e6520  actual=6e6c79206f6e6520  PASS
+plaintext  T+63  offset=80  expected=7468652066757475  actual=7468652066757475  PASS
+plaintext  T+64  offset=96  expected=637265656e20776f  actual=637265656e20776f  PASS
+plaintext  T+66  offset=112  expected=742e  actual=742e  PASS
+ciphertext  T+94  offset=0  expected=d31a8d34648e60db  actual=d31a8d34648e60db  PASS
+ciphertext  T+114  offset=16  expected=a4aded51296e08fe  actual=a4aded51296e08fe  PASS
+ciphertext  T+119  offset=32  expected=3dbea45e8ca96712  actual=3dbea45e8ca96712  PASS
+ciphertext  T+124  offset=48  expected=1a71de0a9e060b29  actual=1a71de0a9e060b29  PASS
+ciphertext  T+129  offset=64  expected=92ddbd7f2d778b8c  actual=92ddbd7f2d778b8c  PASS
+ciphertext  T+134  offset=80  expected=fab324e4fad67594  actual=fab324e4fad67594  PASS
+ciphertext  T+139  offset=96  expected=3ff4def08e4b7a9d  actual=3ff4def08e4b7a9d  PASS
+ciphertext  T+144  offset=112  expected=6116  actual=6116  PASS

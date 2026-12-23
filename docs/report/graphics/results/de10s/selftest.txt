@@ -1,0 +1,2 @@
+root@socfpga:~# cd ~/de10s-aead; ./bench_de10s --selftest
+PASS 50 RFC vectors

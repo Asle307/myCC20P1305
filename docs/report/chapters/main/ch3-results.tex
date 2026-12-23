@@ -1,0 +1,330 @@
+\chapter{KẾT QUẢ MÔ PHỎNG, TỔNG HỢP VÀ TRIỂN KHAI SoC}
+
+\section{Phương pháp kiểm chứng và kết quả mô phỏng}
+
+Testbench \id{dv/tb_aead.v} kiểm tra lõi độc lập bằng các vector RFC~8439~\cite{rfc} và RFC~9180~\cite{rfc9180}. Hai testbench ngoại vi mô phỏng bộ nhớ AXI4 và Avalon-MM với độ trễ ngẫu nhiên.
+
+\subsection{Kiểm chứng lõi \texttt{aead\_top}}
+
+Icarus Verilog và Vivado XSim đều báo \id{AEAD_PASS cases=100} khi mã hóa và giải mã 50 gói. Hai gói RFC~8439 (§2.8.2 và Phụ lục~A.5) có 12 byte AAD, payload lần lượt dài 114 và 265 byte. 48 gói HPKE còn lại có payload dài 29 byte, lấy từ RFC~9180, Phụ lục~A.2 (X25519) và A.5 (P-256). Mỗi phụ lục gồm bốn chế độ \textit{Base}, \textit{PSK}, \textit{Auth}, \textit{AuthPSK} với các số thứ tự 0, 1, 2, 4, 255 và 256.
+
+Sau khi lõi nhận lệnh, testbench đảo các bit khóa, nonce và tag để kiểm tra việc chốt đầu vào. Testbench còn điền \texttt{0xA5} hoặc \texttt{0x5A} vào các byte thừa và tạm dừng bên nhận. Trong phép thử riêng không chạy RTL, bộ đối chiếu phát hiện đủ sáu lỗi chèn vào dữ liệu.
+
+Với gói RFC~8439 §2.8.2, XSim ghi nhận 141 chu kỳ từ lúc lõi nhận lệnh (START, \id{w_start}, 35~ns) đến lúc bên nhận lấy tag (DONE, \id{w_stop}, 1,445~ns). Hình~\ref{fig:core-bounds} đánh dấu hai lần bắt tay này trong lần chạy 100 ca. Chu kỳ mô phỏng là 10~ns; phép đo không bao gồm DMA.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/results/wave-start-done.png}
+\caption[START và DONE của lõi trên XSim.]{Mô phỏng hành vi trên XSim: từ khi lõi nhận lệnh đến khi chuyển tag của gói RFC~8439 §2.8.2.}\label{fig:core-bounds}
+\end{figure}
+
+Ba ca ở Hình~\ref{fig:ch3-sim-core} chạy riêng. Khi mã hóa, beat cuối chỉ có hai byte hợp lệ (\texttt{61 16}). Khi bên nhận tạm dừng, lõi giữ nguyên \id{o_data} và \id{o_keep}. Ở cả hai ca giải mã, \id{o_tag} bằng 0; đảo bit thấp nhất của tag đầu vào làm \id{o_auth_ok} đổi từ 1 sang 0.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/results/wave-cadence.png}\\[3pt]
+{\footnotesize (a) Nhịp xuất \textit{ciphertext} 5 chu kỳ/16 byte (tại 885~ns và 935~ns).}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/wave-stall.png}\\[3pt]
+{\footnotesize (b) Cơ chế backpressure: bảo toàn beat \textit{plaintext} qua hai chu kỳ \id{i_ready = 0} (2,095--2,105~ns).}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/wave-good.png}\\[3pt]
+{\footnotesize (c) Giải mã tag đúng: \id{o_auth_ok = 1} (2,885~ns).}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/wave-bad.png}\\[3pt]
+{\footnotesize (d) Giải mã tag sai 1 bit: \id{o_auth_ok = 0} (4,325~ns).}
+\caption{Dạng sóng mô phỏng XSim lõi \texttt{aead\_top} trên gói RFC~8439 §2.8.2.}\label{fig:ch3-sim-core}
+\end{figure}
+
+\subsection{Kiểm chứng DMA trên AXI4 và Avalon-MM}
+
+Bảng~\ref{tab:sim-summary} tách 26 kịch bản có bật bộ kiểm tra giao thức AXI4 và AXI4-Lite trên XSim khỏi bốn ca kiểm tra \id{RLAST} đến sớm.
+
+\begin{table}[H]\tbl
+\fontsize{10.5bp}{13.5bp}\selectfont
+\begin{tabularx}{\linewidth}{@{}llYr@{}}\toprule
+\textbf{Đối tượng} & \textbf{Môi trường} & \textbf{Phạm vi kiểm chứng} & \textbf{Kết quả} \\ \midrule
+Lõi \id{aead_top} & Icarus Verilog, XSim & 50 vector RFC, hai chiều & 100/100 mỗi lần \\
+Lõi \id{aead_top} & XSim & Mã hóa, giải mã đúng tag và sai tag & 3/3 đạt \\
+\id{aead_axi_wrapper} & Icarus Verilog & Chín seed, biên 4,097~B, lỗi bus và hủy & 30/30 mỗi lượt \\
+\id{aead_axi_wrapper} & Vivado XSim & Kiểm tra chuẩn giao thức AXI4 và AXI4-Lite Protocol Checker (0 vi phạm) & 26/26 đạt \\
+\id{aead_avalon_wrapper} & Icarus Verilog & RFC~8439, burst 16 beat, stall ngẫu nhiên, tràn độ dài, hủy \& phục hồi & 22/22 đạt \\ \bottomrule
+\end{tabularx}
+\caption[Kết quả mô phỏng lõi và hai ngoại vi DMA.]{Kết quả mô phỏng lõi và hai ngoại vi DMA.}\label{tab:sim-summary}
+\end{table}
+
+Trong Hình~\ref{fig:ch3-sim-dma}, DMA nhận descriptor tại 506, 514 và 526~ns, ghi beat cuối tại 1,002~ns và nhận phản hồi ghi tại 1,026~ns. Sau 72~ns, \id{DONE} và \id{AUTH_OK} cùng lên 1.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/results/dma-descriptor.png}\\[3pt]
+{\footnotesize (a) Đọc descriptor 48 byte (\id{ARLEN = 2}, 3 beat 128 bit).}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/dma-write.png}\\[3pt]
+{\footnotesize (b) Ghi beat cuối (\id{WSTRB = 0x0003}) và chốt \id{w_done}/\id{w_auth_ok} sau khi nhận tag xác thực.}
+\caption{Mô phỏng XSim: đọc descriptor và ghi kết quả trên KV260.}\label{fig:ch3-sim-dma}
+\end{figure}
+
+\section{Kết quả triển khai lõi và so sánh với các công trình liên quan}
+
+\subsection{Đặc tính thời gian và tài nguyên sau đi dây}
+
+Bảng~\ref{tab:ooc-4fpga} trình bày kết quả triển khai độc lập \id{aead_top}. Vivado dùng chế độ OOC trên K26 (\id{xck26-sfvc784-2LV-c}) và hai FPGA Virtex-7 (\id{XC7VX485T-2}, \id{XC7V2000T-2}). Với Cyclone~V (\id{5CSXFC6D6F31C6}), Quartus Prime~23.1std dùng chân dữ liệu ảo.
+
+Trong Bảng~\ref{tab:ooc-4fpga}, $T_{\text{clk}}$ lần lượt là 4.000, 4.974, 4.867 và 10.000~ns. Với WNS có dấu (ns), $F_{\max}=1000/(T_{\text{clk}}-\text{WNS})$~MHz. Thông lượng tính tại $F_{\max}$ theo~(\ref{eq:steady-tput}).
+
+\begingroup
+\setlength{\intextsep}{4pt}
+\setlength{\abovecaptionskip}{3pt}
+\begin{table}[H]\tbl
+\fontsize{9.4bp}{12.2bp}\selectfont\setlength{\tabcolsep}{2.8pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}\toprule
+\textbf{FPGA} & \textbf{LUT / ALM} & \textbf{FF} & \textbf{CLB / Slice} & \textbf{Mem} & \textbf{$F_{\max}$ (MHz)} & \textbf{WNS / WHS (ns)} & \textbf{Gbps (Hiệu suất)} \\ \midrule
+KV260 & 4,553 LUT & 3,986 & 798 CLB & 560 LUTRAM & 272.55 & $+0.331$ / $+0.068$ & 6.977 (8.74/CLB) \\
+XC7VX485T & 4,663 LUT & 3,985 & 1,498 Slice & 630 LUTRAM & 206.61 & $+0.134$ / $+0.074$ & 5.289 (3.53/Slice) \\
+XC7V2000T & 4,709 LUT & 3,981 & 1,553 Slice & 630 LUTRAM & 211.51 & $+0.139$ / $+0.070$ & 5.415 (3.49/Slice) \\
+DE10-S & 4,116 ALM & 4,329 & --- & 49 MLAB & 108.15 & $+0.754$ / $+0.118$ & 2.769 (0.67/ALM) \\ \bottomrule
+\end{tabular*}
+\caption[Kết quả post-route của lõi độc lập trên bốn FPGA.]{Lõi độc lập sau đi dây. Hiệu suất tính bằng Mbps trên mỗi CLB, Slice hoặc ALM. WHS thấp nhất của Cyclone~V ở góc Fast $0^\circ$C.}\label{tab:ooc-4fpga}
+\end{table}
+
+Cả bốn FPGA đều đạt setup và hold, không dùng DSP hay BRAM/M10K. Bảng~\ref{tab:res-hier} tách riêng lõi trong SoC, nơi công cụ tối ưu toàn hệ thống.
+
+\begin{table}[H]\tbl
+\fontsize{9.6bp}{12.5bp}\selectfont\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}\toprule
+ & \multicolumn{3}{c}{\textbf{Kria KV260 (UltraScale+)}} & \multicolumn{3}{c}{\textbf{DE10-Standard (Cyclone V)}} \\ \cmidrule(lr){2-4}\cmidrule(l){5-7}
+\textbf{Khối con của \id{aead_top}} & \textbf{Logic} & \textbf{LUTRAM} & \textbf{FF} & \textbf{ALM} & \textbf{Mem ALM} & \textbf{FF} \\ \midrule
+\id{p1305_core} (\id{u_mac})$^*$ & 2,139 & 560 & 1,528 & 2,441.0 & 490.0 & 1,887 \\
+\quad \textit{Gồm:} \id{p1305_horner_mac} & \textit{1,258} & \textit{0} & \textit{299} & \textit{1,210.3} & \textit{0.0} & \textit{316} \\
+\quad \textit{Gồm:} \id{p1305_kcm_lookup} & \textit{248} & \textit{560} & \textit{264} & \textit{718.7} & \textit{490.0} & \textit{595} \\
+\quad \textit{Gồm:} \id{p1305_fold} & \textit{273} & \textit{0} & \textit{264} & \textit{155.3} & \textit{0.0} & \textit{273} \\
+\id{cc20_core} (\id{u_stream}) & 1,532 & 0 & 1,943 & 1,031.2 & 0.0 & 2,073 \\
+\quad \textit{Gồm:} \id{cc20_round} (4$\times$QR2) & \textit{1,096} & \textit{0} & \textit{1,024} & \textit{637.3} & \textit{0.0} & \textit{1,094} \\
+\id{aead_control} (\id{u_control}) & 324 & 0 & 100 & 90.4 & 0.0 & 130 \\
+\id{aead_tag} (\id{u_tag}) & 111 & 0 & 257 & 156.4 & 0.0 & 287 \\
+\id{aead_datapath} (\id{u_datapath}) & 1 & 0 & 145 & 132.3 & 0.0 & 146 \\
+Top module (\id{aead_top}) & 0 & 0 & 1 & 0.6 & 0.0 & 1 \\ \midrule
+\textbf{Tổng cộng \id{aead_top}} & \textbf{4,107} & \textbf{560} & \textbf{3,974} & \textbf{3,851.9} & \textbf{490.0} & \textbf{4,524} \\ \bottomrule
+\end{tabular*}
+\caption[Phân bổ tài nguyên theo module trên KV260 và DE10-Standard.]{Lõi trong SoC. $^*$Bảy bank KCM dùng 560 LUTRAM (Vivado ghi ở \id{u_core}) hoặc 490 Mem ALM (49 MLAB). Ba SRL của Poly1305 không tính vào LUTRAM.}\label{tab:res-hier}
+\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch3-shares.pdf}
+\caption[Tỷ trọng logic và thanh ghi của hai khối tính toán.]{Tỷ trọng logic và thanh ghi trong từng lõi tích hợp.}\label{fig:ch3-shares}
+\end{figure}
+
+Hình~\ref{fig:ch3-shares} cho thấy Poly1305 chiếm 57.9\% LUT trên KV260 và 63.4\% ALM trên DE10-Standard, chủ yếu do hai cây CSA và bảy bank KCM. ChaCha20 dùng gần nửa số FF cho pipeline, serializer và seed.\par
+\endgroup
+
+\subsection{So sánh với các công trình liên quan}
+
+Bảng~\ref{tab:lit-compare} chỉ xét các lõi AEAD trên Virtex-7 nên không gồm lõi ChaCha của Pfau và cộng sự~\cite{pfau}.
+
+\begin{table}[H]\tbl
+\fontsize{9.8bp}{12.8bp}\selectfont\setlength{\tabcolsep}{3.2pt}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrrr@{}}\toprule
+\textbf{Công trình} & \textbf{FPGA} & \textbf{LUT} & \textbf{FF} & \textbf{DSP} & \textbf{BRAM} & \textbf{$F_{\max}$ (MHz)} & \textbf{Gbps} & \textbf{Mbps/LUT} \\ \midrule
+Kanda \& Ryoo~\cite{kanda} & XC7V2000T & 4,921 & 3,383 & --- & --- & 162.16 & 0.061 & 0.012 \\
+\textbf{Đồ án này} & \textbf{XC7V2000T} & \textbf{4,709} & \textbf{3,981} & \textbf{0} & \textbf{0} & \textbf{211.51} & \textbf{5.415} & \textbf{1.150} \\ \midrule
+Serrano và cs.~\cite{serrano} & XC7VX485T & 10,808 & 3,731 & --- & 0 & 166.00 & 0.948 & 0.088 \\
+Rubio-Barbero và cs.~\cite{rubio} & XC7VX485T & 7,980 & 5,862 & 4 & --- & 178.00 & 0.656 & 0.082 \\
+\textbf{Đồ án này} & \textbf{XC7VX485T} & \textbf{4,663} & \textbf{3,985} & \textbf{0} & \textbf{0} & \textbf{206.61} & \textbf{5.289} & \textbf{1.134} \\ \bottomrule
+\end{tabular*}
+\caption[Đối chiếu với các lõi AEAD trên Virtex-7.]{Các lõi AEAD trên Virtex-7. Dấu gạch ngang chỉ số liệu chưa được công bố rõ.}\label{tab:lit-compare}
+\end{table}
+
+Trên \id{XC7V2000T}, lõi dùng ít hơn 212 LUT nhưng nhiều hơn 598 FF so với Kanda và Ryoo~\cite{kanda}. Trên \id{XC7VX485T}, lõi dùng ít hơn 56.9\% LUT so với Serrano và cộng sự~\cite{serrano} và không dùng DSP. Bản đối chiếu của Rubio-Barbero và cộng sự~\cite{rubio} dùng 4 DSP với cấu hình $(n,k)=(4,2)$, không có cơ chế chống tấn công kênh kề (\textit{unprotected}).
+
+Serrano và Rubio-Barbero lần lượt báo cáo 22.4 và 34.75 chu kỳ/16 byte. Thông lượng của đồ án trong bảng tính tại $F_{\max}$ với nhịp đều 5 chu kỳ/16 byte. Tính cả gói RFC~8439 có payload 114 byte, chi phí là $141\times16/114\approx19.79$ chu kỳ/16 byte. Do độ dài gói và cách đo khác nhau, không thể suy ra mức tăng tốc trực tiếp từ bảng.
+
+\section{Triển khai hệ thống SoC và thực nghiệm trên bo mạch}
+
+\subsection{Kiến trúc hệ thống SoC trên Kria KV260 (\texttt{aead\_axi\_wrapper})}
+
+Cortex-A53 chạy Linux, điều khiển ngoại vi trong PL qua cổng \id{M_AXI_HPM0_FPD} (Hình~\ref{fig:ch2-soc-kv260}). SmartConnect chuyển AXI4 128 bit sang AXI4-Lite 32 bit để truy cập các thanh ghi điều khiển. DMA dùng địa chỉ 64 bit để truy cập DDR4 qua \id{S_AXI_HP0_FPD}~\cite{ug1085}. Tín hiệu \id{pl_clk0} cấp xung 250~MHz cho ngoại vi và giao diện AXI.
+
+System ILA thu năm kênh AXI4 của HP0 và hai kênh đọc AXI4-Lite trong $16.384~\mu\text{s}$ (4,096 mẫu). Cấu hình này loại trừ kênh ghi khóa.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-soc-kv260.pdf}
+\caption[SoC Kria KV260 với ngoại vi AXI4 và System ILA.]{SoC trên Kria KV260. DMA đọc và ghi DDR4 qua cùng cổng AXI4 HP0, trao đổi dữ liệu với lõi AEAD qua hai đường streaming 128 bit (valid/ready).}\label{fig:ch2-soc-kv260}
+\end{figure}
+
+CPU đặt descriptor 48 byte ở đầu vùng DDR dành riêng. Do địa chỉ nguồn và đích cố định, DMA chỉ cần đọc ba beat 128 bit (\id{ARLEN = 2}): độ dài AAD, độ dài payload và \id{flags} ở beat đầu, nonce ở beat thứ hai và \id{expected_tag} khi giải mã ở beat cuối (Hình~\ref{fig:ch2-desc48}).
+
+Trong vùng 2~MiB, trang đầu 4~KiB dành cho descriptor. Vùng nguồn 1,020~KiB chứa AAD, sau đó là payload tại offset $\operatorname{align16}(L_A)$. Vùng đích 1,024~KiB chỉ chứa payload đầu ra; CPU đọc tag qua thanh ghi.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-desc48.pdf}
+\caption[Phân vùng DDR và descriptor 48 byte.]{(a) Vùng DDR 2~MiB tính từ địa chỉ cơ sở $D$ (không theo tỉ lệ). (b) Ba beat 128 bit của descriptor. Mỗi cột ứng với một byte; bit 0 tại offset \texttt{0x08} chọn chiều giải mã.}\label{fig:ch2-desc48}
+\end{figure}
+
+Hai FSM ở Hình~\ref{fig:ch3-dma-fsm} đọc và ghi song song, mỗi chiều tối đa một burst đang chờ. Khi không có lỗi, DMA báo \id{DONE} sau khi nhận tag và hoàn tất các lần ghi. Payload rỗng không cần ghi. Ở beat cuối, \id{WSTRB} lấy \id{o_keep} để chỉ ghi các byte hợp lệ.
+
+Mỗi burst AXI4 tối đa 256 beat (4~KiB)~\cite{axi}. DMA từ chối đọc nguồn nếu phép tính $N_{\mathrm{src}}=\lceil L_A/16\rceil+\lceil L_P/16\rceil$ bị tràn hoặc vượt 65,280 beat. Khi gặp lỗi hoặc lệnh hủy, DMA chờ các giao dịch đã phát kết thúc.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch3-dma-fsm.pdf}
+\caption{Hai FSM của DMA AXI4 khi giao dịch không có lỗi và không bị hủy.}\label{fig:ch3-dma-fsm}
+\end{figure}
+
+Qua Linux UIO~\cite{uio}, phần mềm dùng \id{open(..., O_SYNC)} và \id{mmap()} để ánh xạ \id{MY_IP} (4~KiB thanh ghi tại \texttt{0xA0000000}, Bảng~\ref{tab:csr-map}) và \id{ddr_high} (2~MiB DDR không cache tại \texttt{0x800000000}).
+
+\begin{table}[H]\tbl
+\begin{tabularx}{\linewidth}{@{}lllY@{}}\toprule
+\textbf{Offset} & \textbf{Tên thanh ghi} & \textbf{Quyền} & \textbf{Ý nghĩa từng bit} \\ \midrule
+\texttt{0x00} & \id{CTRL} & W & Bit 0: xung \id{START} (doorbell). Bit 1: hủy giao dịch khi bận, hoặc xóa trạng thái khi rảnh. \\
+\texttt{0x04} & \id{STATUS} & R & Bit 0: \id{BUSY}; Bit 1: \id{DONE}; Bit 2: \id{AUTH_OK}; Bit 3: \id{DMA_ERR}. Các bit cao bằng 0. \\
+\texttt{0x10..0x2C} & \id{KEY[0..7]} & W & Khóa bí mật 256 bit (8 từ 32 bit theo thứ tự LE32; không cho phép đọc lại). \\
+\texttt{0x50..0x5C} & \id{TAG[0..3]} & R & Tag xác thực 128 bit sau khi mã hóa thành công (bằng 0 ở chiều giải mã). \\ \bottomrule
+\end{tabularx}
+\caption{Register map điều khiển và trạng thái của hai ngoại vi DMA.}\label{tab:csr-map}
+\end{table}
+
+\subsection{Kiến trúc hệ thống SoC trên DE10-Standard (\texttt{aead\_avalon\_wrapper})}
+
+Trên Cyclone~V SoC~\cite{cyclonev}, \id{aead_avalon_wrapper} giữ nguyên 19 module của lõi và thay giao diện AXI bằng Avalon-MM~\cite{avalon} (Hình~\ref{fig:ch2-soc-de10s}). Cortex-A9 truy cập \id{aead_avalon_regs} qua cầu Lightweight HPS-to-FPGA (LWH2F) 32 bit.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-soc-de10s.pdf}
+\caption[SoC DE10-Standard với ngoại vi Avalon-MM và SignalTap.]{Kiến trúc hệ thống SoC trên DE10-Standard (Cyclone V HPS + Avalon-MM + SignalTap 4,096 mẫu).}\label{fig:ch2-soc-de10s}
+\end{figure}
+
+Platform Designer nối hai cổng master đọc và ghi 128 bit của \id{aead_avalon_dma} với cầu FPGA-to-HPS (F2H). Do F2H dùng AXI3, DMA chia giao dịch thành các burst tối đa 16 beat. FIFO đọc $32\times128$ bit dùng bảy MLAB và một thanh ghi đầu ra. So với Hình~\ref{fig:ch3-dma-fsm}, FSM đọc còn sáu trạng thái do gộp yêu cầu đọc nguồn vào \id{ST_DATA} và chờ FIFO rỗng. FSM ghi giữ ba trạng thái, chỉ cho phép nhận dữ liệu lõi khi FSM đọc ở \id{ST_DATA} hoặc \id{ST_WAIT}.
+
+Tham số Linux \id{mem=1022M} dành riêng 2~MiB cuối DDR3 cho DMA. PLL tạo xung 100~MHz từ nguồn 50~MHz trên bo. SignalTap~II thu 4,096 mẫu $\times$ 217 bit trên CSR và hai cổng Avalon-MM, trigger tại cạnh lên \id{o_start}, không thu bus ghi khóa.
+
+Hai bo dùng chung descriptor và register map (Bảng~\ref{tab:soc-compare}). Trước khi phát \id{START}, CPU dùng lệnh DSB (Data Synchronization Barrier) để đợi các thao tác ghi descriptor và dữ liệu đầu vào hoàn tất. Sau khi đọc thấy \id{DONE}, CPU thực hiện DSB trước khi đọc kết quả.
+
+Khi giải mã, CPU chỉ trả \textit{plaintext} cho ứng dụng nếu DMA hoàn tất không lỗi và \id{AUTH_OK = 1}. Nếu tag sai, CPU đợi DMA dừng rồi ghi 0 lên toàn bộ vùng dữ liệu đích của gói.
+
+\begin{table}[H]\tbl
+\begin{tabularx}{\linewidth}{@{}lYY@{}}\toprule
+\textbf{Thông số} & \textbf{Kria KV260} & \textbf{DE10-Standard} \\ \midrule
+FPGA & Zynq UltraScale+ K26 & Cyclone V SoC \\
+CPU & 4 $\times$ Cortex-A53 & 2 $\times$ Cortex-A9 \\
+Xung lõi và DMA & 250~MHz & 100~MHz \\
+CSR (32 bit) & AXI4-Lite (HPM0) & Avalon-MM (LWH2F) \\
+Địa chỉ CSR & \texttt{0xA0000000} & \texttt{0xFF200000} \\
+DMA (128 bit) & AXI4 (HP0) & Avalon-MM $\to$ AXI3 (F2H) \\
+Burst tối đa & 256 beat & 16 beat \\
+DDR (2~MiB) & \texttt{0x800000000} & \texttt{0x3FE00000} \\
+Linux & UIO & \id{/dev/mem} \\
+Thu 4,096 mẫu & System ILA & SignalTap II \\ \bottomrule
+\end{tabularx}
+\caption{Tích hợp SoC trên KV260 và DE10-Standard.}\label{tab:soc-compare}
+\end{table}
+
+\subsection{Kết quả tổng hợp và đi dây toàn hệ thống SoC}
+
+Cả hai SoC đều đạt yêu cầu setup và hold post-route với bộ thu 4,096 mẫu (Bảng~\ref{tab:soc-impl}). Trên DE10-Standard, Bảng~\ref{tab:res-hier} và Bảng~\ref{tab:soc-impl} dùng cùng bản dựng với phép đo SignalTap ở Hình~\ref{fig:ch3-hw-de10s}. Hold slack nhỏ nhất của miền 100~MHz là $+0.120$~ns; giá trị $+0.077$~ns trong bảng thuộc miền bộ nhớ.
+
+\begin{table}[H]\tbl
+\fontsize{10bp}{13bp}\selectfont\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{@{}lYY@{}}\toprule
+\textbf{Thông số post-route} & \textbf{Kria KV260 (SoC + ILA 4,096)} & \textbf{DE10-Standard (SoC + SignalTap 4,096)} \\ \midrule
+Tần số ràng buộc & 250.00~MHz (chu kỳ 4.000~ns) & 100.00~MHz (chu kỳ 10.000~ns) \\
+WNS / WHS (ns) & $+0.019$ / $+0.007$ & $+0.946$ / $+0.077$ \\
+$F_{\max}$ / Vi phạm & 251.19~MHz / 0 vi phạm & 110.45~MHz (Slow $85^\circ$C) / 0 vi phạm trên 4 góc PVT \\ \midrule
+Tổng logic toàn SoC & 9,107 LUT (7.78\%), 2,027 CLB (13.85\%) & 6,007 ALM (14\%) \\
+Tổng thanh ghi toàn SoC & 12,585 FF (5.37\%) & 10,635 FF \\
+Bộ nhớ phân tán (LUTRAM/MLAB) & 580 LUTRAM (560 lõi + 20 \id{dbg_hub}) & 56 MLAB = 34,112 bit (49 lõi + 7 DMA FIFO) \\
+DSP toàn hệ thống & 0 / 1,248 (0\%) & 0 / 112 (0\%) \\
+Block RAM toàn hệ thống & 59.5 / 144 BRAM (41.32\%: 59 R36 + 1 R18) & 109 / 553 M10K (20\%, 888,832 bit) \\ \midrule
+\textbf{Ngoại vi AEAD (Lõi + DMA + CSR)} & \textbf{5,041 LUT, 4,972 FF, 0 DSP, 0 BRAM} & \textbf{4,296.0 ALM, 0 DSP, 0 M10K} \\
+\quad \id{u_core} (\id{aead_top}) & 4,670 LUT, 3,974 FF & 3,851.9 ALM \\
+\quad \id{u_dma} & 298 LUT, 658 FF & 379.2 ALM (gồm 7 MLAB FIFO) \\
+\quad \id{u_regs} & 73 LUT, 340 FF & 64.9 ALM \\
+Liên kết bus (SmartConnect / Qsys) & 755 LUT, 828 FF & 1,009.2 ALM (\id{mm_interconnect_0/1}) \\
+Thu mẫu trên chip (ILA / SignalTap) & 2,867 LUT, 6,011 FF, 59.5 BRAM (+431 LUT \id{dbg_hub}) & 642.0 ALM, 109 M10K (+57.5 ALM \id{sld_hub}) \\ \bottomrule
+\end{tabularx}
+\caption[Tài nguyên và thời gian của hai hệ thống SoC.]{Tài nguyên và thời gian post-route của hai hệ thống SoC hoàn chỉnh trên Kria KV260 và DE10-Standard.}\label{tab:soc-impl}
+\end{table}
+
+DMA và CSR chiếm 371 LUT (7.4\% logic ngoại vi) trên KV260 và 444.1 ALM (10.3\%) trên DE10-Standard. Cả hai ngoại vi đều dùng 0~DSP và 0~BRAM/M10K. Toàn bộ 59.5 BRAM trên KV260 và 109 M10K trên DE10-Standard dành cho System ILA và SignalTap tương ứng.
+
+\subsection{Kiểm chứng và đo thực nghiệm trên bo mạch}
+
+Trên mỗi bo, phần mềm báo đạt 50/50 vector RFC. Với mỗi vector, phần mềm đối chiếu \textit{ciphertext} và tag khi mã hóa, \textit{plaintext} khi giải mã và kiểm tra xem ngoại vi có từ chối tag sai một bit hay không. Các lần thu dạng sóng đều dùng gói RFC~8439 §2.8.2 (12 byte AAD, 114 byte payload).
+
+\paragraph{Giao dịch AXI4 trên Kria KV260.}
+Khác với cấu hình ở Bảng~\ref{tab:soc-impl}, bản đo có thêm Debug Bridge để Vivado Hardware Manager kết nối qua Xilinx Virtual Cable (XVC). System ILA thu ở 250~MHz khi \id{bench_kv260} chạy trên Linux.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/results/kv260/01-wide.png}
+\caption{Giao dịch DMA trên KV260 qua XVC.}\label{fig:ch3-hw-kv260}
+\end{figure}
+
+Các mốc dưới đây dùng chung chỉ số mẫu của Hình~\ref{fig:ch3-hw-kv260}. Một beat chỉ được tính khi \id{VALID} và \id{READY} cùng bằng 1.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/results/kv260/02-read.png}\\[3pt]
+{\footnotesize (a) Ba beat descriptor và yêu cầu đọc vùng nguồn.}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/kv260/02b-payload.png}\\[3pt]
+{\footnotesize (b) Một beat AAD và tám beat \textit{plaintext}.}
+\caption[Đọc descriptor và dữ liệu nguồn trên KV260.]{Hai burst đọc AXI4 của DMA trên KV260.}\label{fig:kv-read}
+\end{figure}
+
+Ở mẫu 64 (mốc 1 trong Hình~\ref{fig:ch3-hw-kv260}), DMA yêu cầu đọc descriptor tại \texttt{0x800000000} với \id{ARLEN = 2}. Ba beat về ở các mẫu 99--101 (mốc 2 trong Hình~\ref{fig:kv-read}). Hai từ thấp \texttt{0x0C} và \texttt{0x72} cho biết độ dài AAD và payload.
+
+Tại mẫu 104, DMA yêu cầu chín beat từ \texttt{0x800001000} (\id{ARLEN = 8}). AAD về ở mẫu 146 (3a), tám beat \textit{plaintext} về từ mẫu 165 đến 216 (3b).
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/results/kv260/03-write.png}\\[3pt]
+{\footnotesize (a) Ghi \textit{ciphertext} và nhận phản hồi AXI4.}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/kv260/04-status.png}\\[3pt]
+{\footnotesize (b) CPU đọc thanh ghi STATUS qua AXI4-Lite.}\\[6pt]
+\includegraphics[width=\linewidth]{graphics/results/kv260/05-tag.png}\\[3pt]
+{\footnotesize (c) Bốn lần đọc tag từ offset \texttt{0x50} đến \texttt{0x5C}.}
+\caption[Ghi kết quả và đọc tag trên KV260.]{Ghi dữ liệu về DDR và đọc kết quả qua AXI4-Lite trên KV260.}\label{fig:kv-write}
+\end{figure}
+
+DMA ghi tám beat vào \texttt{0x800100000} (\id{AWLEN = 7}, mốc 4 ở Hình~\ref{fig:kv-write}). Hai beat đầu cách nhau 21 chu kỳ (mẫu 167 và 188). Từ beat thứ hai, cứ 5 chu kỳ có một lần ghi. Mẫu 218 có \id{WLAST = 1} và \id{WSTRB = 0x0003}, chỉ ghi hai byte \texttt{61 16}.
+
+DMA nhận \id{BRESP = OKAY} ở mẫu 243. CPU yêu cầu đọc STATUS ở mẫu 270 và nhận \texttt{0x06} ở mẫu 275 (\id{DONE} và \id{AUTH_OK} cùng bằng 1). Mẫu 275 chỉ cho biết lúc CPU nhận trạng thái.
+
+Bốn từ tag về ở mẫu 3,526, 3,559, 3,592 và 3,625, tương ứng chuỗi byte \texttt{1ae10b59 4f09e26a 7e902ecb d0600691} theo thứ tự little-endian. Dữ liệu ILA khớp RFC~8439 ở cả 12 byte AAD, 114 byte mỗi chiều và 16 byte tag.
+
+Trong lần thu riêng ở Hình~\ref{fig:kv-timing}, System ILA lấy mẫu trực tiếp các tín hiệu điều khiển DMA ở 250~MHz. Sau cạnh lên START tại mẫu 64, DMA phát yêu cầu đọc descriptor ở mẫu 65 và nhận phản hồi ghi ở mẫu 244. DONE và AUTH\_OK cùng lên ở mẫu 246, còn ERR giữ ở mức 0. Độ trễ START--DONE của gói này là $(246-64)\times 4=728$~ns, tức 182 chu kỳ, bao gồm truy cập DDR.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{graphics/results/kv260/06-timing.png}
+\caption{Hai cạnh START và DONE của DMA trên KV260 với gói RFC~8439 §2.8.2.}
+\label{fig:kv-timing}
+\end{figure}
+
+\paragraph{Giao dịch Avalon-MM trên DE10-Standard.}
+SignalTap ghi nhận cạnh lên \id{o_start} tại $T$ và \id{o_done} tại $T+171$, khi \id{o_auth_ok = 1} và \id{o_err = 0} (Hình~\ref{fig:ch3-hw-de10s}). Ở 100~MHz, độ trễ START--DONE là $171\times10$~ns $=1.71~\mu$s, bao gồm truy cập bộ nhớ. Phép đo 141 chu kỳ ở Bảng~\ref{tab:packet-edges} chỉ xét lõi.
+
+\begin{figure}[H]\centering
+{\small (a) Khởi động và hoàn tất}\\[2pt]
+\includegraphics[width=\linewidth]{graphics/results/de10s/transaction-print.png}\\[5pt]
+{\small (b) Đọc descriptor và dữ liệu nguồn}\\[2pt]
+\includegraphics[width=\linewidth]{graphics/results/de10s/read-print.png}\\[5pt]
+{\small (c) Ghi ciphertext và nhận phản hồi}\\[2pt]
+\includegraphics[width=\linewidth]{graphics/results/de10s/write-print.png}
+\caption[SignalTap trên DE10-Standard khi mã hóa gói RFC 8439.]{Các tín hiệu điều khiển khi DMA đọc và ghi trên DE10-Standard. Mốc $T$ là cạnh lên của START.}\label{fig:ch3-hw-de10s}
+\end{figure}
+
+Các giá trị dữ liệu dưới đây lấy từ bản CSV xuất từ cùng lần thu SignalTap ở Hình~\ref{fig:ch3-hw-de10s}. Ba beat descriptor về tại $T+24$, $T+25$ và $T+27$. Tám byte thấp của beat đầu chứa độ dài AAD (12 byte) và payload (114 byte). DMA nhận AAD tại $T+54$ và tám beat \textit{plaintext} từ $T+55$ đến $T+66$.
+
+DMA ghi beat \textit{ciphertext} đầu tiên tại $T+94$. Từ beat thứ hai ($T+114$), các lần ghi cách nhau 5 chu kỳ. Beat cuối tại $T+144$ chỉ ghi hai byte \texttt{61 16} (\id{byteenable = 0x0003}). Phản hồi ghi về tại $T+158$, trước DONE 13 chu kỳ.
+
+SignalTap chỉ thu 64 bit thấp của mỗi beat 128 bit. Vì vậy, mỗi chiều đối chiếu được $7\times8+2=58$ trong 114 byte payload. Cả 58 byte đều khớp RFC~8439 ở từng chiều. Phần mềm kiểm tra toàn bộ payload và tag.
+
+\paragraph{Thông lượng mã hóa trên hai bo.}
+
+Với mỗi kích thước payload, phần mềm lấy trung bình 1,000 lượt mã hóa với 5 byte AAD. Thời gian $\overline{t}$ tính từ khi CPU ghi \id{flags} vào descriptor đến khi đọc thấy \id{DONE}, bao gồm truyền DMA và polling. Thông lượng bằng $8L_P/\overline{t}$ (Gbps) với $L_P$ tính bằng byte và $\overline{t}$ tính bằng ns.
+
+\begin{table}[H]\tbl
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}\toprule
+\textbf{Payload} & \multicolumn{2}{c}{\textbf{KV260 (250 MHz)}} & \multicolumn{2}{c}{\textbf{DE10-Standard (100 MHz)}} \\ \cmidrule(lr){2-3}\cmidrule(lr){4-5}
+(byte) & $\overline{t}$ (ns) & Gbps & $\overline{t}$ (ns) & Gbps \\ \midrule
+64 & 1,149.2 & 0.4455 & 3,660.4 & 0.1399 \\
+256 & 1,350.5 & 1.5165 & 4,701.0 & 0.4356 \\
+512 & 1,720.9 & 2.3802 & 4,765.7 & 0.8595 \\
+1,024 & 2,370.2 & 3.4562 & 6,813.8 & 1.2023 \\
+4,096 & 6,287.3 & 5.2118 & 17,105.5 & 1.9156 \\
+16,384 & 22,367.0 & 5.8601 & 59,446.2 & 2.2049 \\
+65,536 & 86,820.9 & 6.0387 & 226,355.1 & 2.3162 \\ \bottomrule
+\end{tabular*}
+\caption{Thông lượng mã hóa đo từ phần mềm trên KV260 và DE10-Standard.}\label{tab:de10s-bench}
+\end{table}
+
+Mỗi gói đều cần một lần khởi động DMA và đọc descriptor. Khi payload tăng, chi phí này tính trên mỗi byte giảm nên thông lượng tăng. Ở 64~KiB, KV260 đạt 94.4\% và DE10-Standard đạt 90.5\% thông lượng của lõi ở đoạn đều (lần lượt 6.400 và 2.560~Gbps). Các mức tham chiếu này tính theo nhịp 16 byte mỗi 5 chu kỳ tại tần số thực tế của từng bo.

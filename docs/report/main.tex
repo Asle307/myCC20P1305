@@ -1,0 +1,43 @@
+% !TeX program = xelatex
+% SVUIT specialized-project, adapted to Template_Do_An_Mon_Hoc_VN.
+\documentclass[a4paper,oneside]{project}
+\uniname{TRƯỜNG ĐẠI HỌC CÔNG NGHỆ THÔNG TIN, ĐHQG-HCM}
+\deptname{KHOA KỸ THUẬT MÁY TÍNH}
+\reporttype{BÁO CÁO ĐỒ ÁN\\[4pt]{\fontsize{24bp}{30bp}\selectfont THIẾT KẾ HỆ THỐNG SOC}}
+\title{THIẾT KẾ BỘ TĂNG TỐC PHẦN CỨNG\\AEAD CHACHA20-POLY1305 TRÊN FPGA}
+\course{CE433 - Thiết kế hệ thống SoC}
+\supervisorname{TS. Trần Thị Điểm}
+\stunamewithid{Huỳnh Nhật Phát\hspace{2cm}MSSV: 24521294}
+\hypersetup{
+  pdftitle={Thiết kế bộ tăng tốc phần cứng AEAD ChaCha20-Poly1305 trên FPGA},
+  pdfauthor={Huỳnh Nhật Phát},
+  pdfsubject={Đồ án môn học CE433 - Thiết kế hệ thống SoC, Khoa Kỹ thuật Máy tính, UIT}
+}
+\begin{document}
+\coverpage
+\begingroup\fontsize{10.8bp}{12.4bp}\selectfont\setlength{\parskip}{0pt}
+\setlength{\cftbeforechapterskip}{2pt}
+\tableofcontents*\clearpage
+\setlength{\cftbeforefigureskip}{2pt}
+\fontsize{11bp}{13.6bp}\selectfont
+\listoffigures\clearpage
+\setlength{\cftbeforetableskip}{3pt}
+\fontsize{11.5bp}{14.2bp}\selectfont
+\listoftables\clearpage
+\endgroup
+
+\input{chapters/main/frontmatter}
+\input{chapters/main/ch1-overview}
+\input{chapters/main/ch2-design}
+\input{chapters/main/ch3-results}
+\input{chapters/main/ch4-conclusion}
+
+\clearpage
+\begingroup
+\fontsize{9.8bp}{11.5bp}\selectfont\raggedright\setlength{\bibitemsep}{1.8pt}\setlength{\parskip}{0pt}
+\bibliographystyle{unsrt}
+\bibliography{ref}
+\endgroup
+
+\input{chapters/main/appendices}
+\end{document}

@@ -1,0 +1,58 @@
+\chapter*{DANH MỤC TỪ VIẾT TẮT}
+\addcontentsline{toc}{chapter}{DANH MỤC TỪ VIẾT TẮT}
+
+\begingroup\tbl
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+\textbf{Từ viết tắt} & \textbf{Nghĩa đầy đủ} \\ \midrule
+AAD & Additional Authenticated Data (dữ liệu xác thực đi kèm) \\
+AEAD & Authenticated Encryption with Associated Data (mã hóa có xác thực với dữ liệu đi kèm) \\
+CSA & Carry-Save Adder (bộ cộng giữ nhớ) \\
+CSR & Control and Status Register (thanh ghi điều khiển và trạng thái) \\
+HPKE & Hybrid Public Key Encryption (mã hóa khóa công khai lai) \\
+KCM & Constant Coefficient Multiplier (bộ nhân hệ số hằng) \\
+MAC & Message Authentication Code (mã xác thực thông điệp) \\
+OOC & Out-of-Context (hiện thực lõi độc lập) \\
+PVT & Process, Voltage, Temperature (công nghệ chế tạo, điện áp và nhiệt độ) \\
+QR & Quarter-Round (phép biến đổi một phần tư vòng) \\
+SRL & Shift Register LUT (thanh ghi dịch dùng LUT) \\
+WNS / WHS & Worst Negative Slack / Worst Hold Slack (setup slack và hold slack xấu nhất) \\ \bottomrule
+\end{tabularx}
+\endgroup
+
+\vspace{1em}
+\phantomsection
+\begin{center}\large\bfseries DANH MỤC KÝ HIỆU TOÁN HỌC\end{center}
+\addcontentsline{toc}{chapter}{DANH MỤC KÝ HIỆU TOÁN HỌC}
+
+\begingroup\tbl
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+\textbf{Ký hiệu} & \textbf{Ý nghĩa} \\ \midrule
+$K \in \{0,1\}^{256}$ & Khóa bí mật 256 bit của AEAD ChaCha20-Poly1305 \\
+$N \in \{0,1\}^{96}$ & Giá trị không lặp lại (nonce) 96 bit cho mỗi gói tin với cùng khóa $K$ \\
+$c \in [0, 2^{32}-1]$ & Bộ đếm khối 32 bit của ChaCha20 ($c = 0$ sinh khóa $(r,s)$, $c \ge 1$ sinh keystream) \\
+$P, C$ & Dữ liệu \textit{plaintext} và \textit{ciphertext} có cùng độ dài $L_P$ byte \\
+$A$ & Dữ liệu xác thực đi kèm (AAD) có độ dài $L_A$ byte \\
+$T \in \{0,1\}^{128}$ & Tag xác thực 128 bit do Poly1305 tạo ra \\
+$(r, s)$ & Khóa dùng một lần 256 bit của Poly1305 ($r$ sau clamping 128 bit, $s$ 128 bit) \\
+$p = 2^{130} - 5$ & Số nguyên tố xác định trường hữu hạn $\mathbb{F}_p$ của Poly1305 \\
+$h \in [0, p-1]$ & Giá trị tích lũy đa thức của Poly1305 sau khi chuẩn hóa modulo $p$ \\
+$M_i$ & Khối đầu vào thứ $i$ (129 bit, gồm 16 byte dữ liệu kèm bit cao $2^{128}$) của Poly1305 \\
+$\boxplus$ & Phép cộng modulo $2^{32}$ trên từ 32 bit \\
+$\oplus$ & Phép XOR theo từng bit \\
+$x \lll k$ & Phép xoay trái vòng $k$ bit trên từ 32 bit \\
+$\operatorname{pad16}(X)$ & Chuỗi $0$ đến $15$ byte $0\text{x}00$ sao cho tổng độ dài là bội số của 16 byte \\
+$\operatorname{LE32}(x), \operatorname{LE64}(x)$ & Biểu diễn số nguyên không dấu 32 bit hoặc 64 bit theo thứ tự little-endian \\
+$\lceil x \rceil$ & Hàm trần (số nguyên nhỏ nhất lớn hơn hoặc bằng $x$) \\
+$F_{\max}, f_{\text{clk}}$ & Tần số cực đại ước lượng từ phân tích thời gian tĩnh và tần số xung nhịp ràng buộc \\ \bottomrule
+\end{tabularx}
+\endgroup
+
+\clearpage
+\chapter*{MỞ ĐẦU}
+\addcontentsline{toc}{chapter}{MỞ ĐẦU}
+
+ChaCha20-Poly1305 bảo vệ dữ liệu trong TLS~1.3~\cite{tls}, QUIC~\cite{quic} và tunnel WireGuard~\cite{wireguard}. Khi triển khai trên FPGA, hai thành phần có đặc tính khác nhau: ChaCha20 có thể xử lý nhiều khối độc lập, còn mỗi bước của Poly1305 cần kết quả tích lũy trước đó.
+
+Đồ án đặt mục tiêu xử lý 16 byte mỗi 5 chu kỳ ở đoạn đều mà không dùng DSP hay block RAM trong lõi. Với bộ nhân có độ trễ 9 chu kỳ, một chuỗi tích lũy duy nhất không đáp ứng được nhịp này. Thiết kế tách đa thức thành hai nhánh dùng chung bộ nhân và xen kẽ hai khối ChaCha20 để cấp đủ keystream.
+
+Lõi được kiểm chứng bằng 50 vector RFC~8439~\cite{rfc} và RFC~9180~\cite{rfc9180}, sau đó tổng hợp và đi dây trên bốn FPGA. Hai hệ thống SoC dùng chung descriptor 48 byte nhưng kết nối DMA qua AXI4 trên Kria KV260 và Avalon-MM trên DE10-Standard. Các phép đo trên bo phân biệt nhịp xử lý của lõi với thời gian hoàn tất giao dịch qua bộ nhớ.

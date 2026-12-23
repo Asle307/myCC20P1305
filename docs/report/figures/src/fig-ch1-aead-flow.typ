@@ -1,0 +1,37 @@
+#import "../plate.typ": *
+#sheet(345, {
+  lab(42,66,"Khóa K",b:true); lab(42,90,"Nonce N",b:true)
+  h(86,137,78); joint(108,78)
+  path(((108,78),(108,283),(137,283)))
+  for (y,s) in ((78,"c = 1, 2, …"),(283,"c = 0")) {
+    area(137,y - 35,135,70,f:blue,raised:true)
+    lab(204.5,y - 12,"ChaCha20",b:true,n:20)
+    lab(204.5,y+13,s,i:true,n:19)
+  }
+  h(272,456,78); lab(358,61,"Keystream",n:18)
+  lab(195,15,"Đầu vào",b:true);lab(285,15,"P hoặc C",i:true,n:19)
+  path(((333,15),(473,15),(473,61)))
+  xor(473,78,r:17)
+  h(490,786,78);lab(668,61,"Đầu ra",b:true);lab(842,78,"C hoặc P",n:20,i:true)
+  joint(523,78); path(((523,78),(523,112),(583,112)))
+  joint(409,15); path(((409,15),(409,150),(583,150)))
+  lab(550,99,"Enc",n:16,c:muted); lab(550,138,"Dec",n:16,c:muted)
+  mux(583,93,32,76)
+  path(((615,131),(639,131),(639,201)),c:acc,k:2)
+  lab(658,151,"ciphertext C",side:left,b:true,c:acc)
+  lab(203,220,"Đầu vào MAC",n:19,b:true)
+  h(275,311,220)
+  for (x,w,s,f) in ((311,75,"AAD",blue),(386,90,"pad₁₆(A)",gray),(476,200,"ciphertext",rose),(676,85,"pad₁₆(C)",gray),(761,65,[$L_A$],peach),(826,65,[$L_P$],peach)) {
+    cell(x,201,w,38,s,f:f,n:19)
+  }
+  lab(825,181,"Độ dài (LE64)",n:17)
+  v(639,239,266)
+  h(272,395,276); lab(333,261,"Byte 0–15",n:17)
+  cell(395,258,94,36,"Clamp",f:gray)
+  h(489,557,276); lab(523,261,"r",i:true,n:20)
+  h(272,557,307); lab(342,298,"Byte 16–31",n:16);lab(522,294,"s",i:true,n:20)
+  area(557,266,164,64,f:rose,raised:true)
+  lab(639,298,"Poly1305",n:21,b:true)
+  h(721,778,298);lab(750,281,"T",i:true,n:21)
+  area(778,266,113,64,raised:true);lab(834,286,"Kết quả",b:true);lab(834,310,"xác thực",b:true)
+})

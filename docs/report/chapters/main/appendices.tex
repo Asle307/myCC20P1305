@@ -1,0 +1,19 @@
+\chapter*{MÃ NGUỒN THIẾT KẾ}
+\addcontentsline{toc}{chapter}{MÃ NGUỒN THIẾT KẾ}
+
+Repository: \url{https://github.com/Asle307/myCC20P1305}.
+
+\begin{table}[H]\tbl
+\fontsize{10.5bp}{13.5bp}\selectfont
+\begin{tabularx}{\linewidth}{@{}lY@{}}\toprule
+\textbf{Thư mục / File} & \textbf{Nội dung và chức năng} \\ \midrule
+\id{rtl/aead/} & Tích hợp lõi, điều phối gói, xử lý dữ liệu và tạo tag. \\
+\id{rtl/chacha20/} & Quarter-Round, ánh xạ vòng cột và vòng chéo, feed-forward và serializer. \\
+\id{rtl/poly1305/} & Bảng KCM, nhân và tích lũy theo Horner, rút gọn modulo $2^{130}-5$. \\
+\id{dv/} & Testbench dùng chung \id{tb_aead.v}, vector RFC và cấu hình waveform XSim. \\
+\id{soc/kv260/} & Ngoại vi AXI4, testbench, phần mềm Linux UIO và script Vivado. \\
+\id{soc/de-10s/} & Ngoại vi Avalon-MM, testbench, phần mềm Linux, script Platform Designer, Quartus và cấu hình SignalTap. \\
+\id{scripts/sim.py} & Sinh vector cho RTL và phần mềm, chạy mô phỏng lõi và tạo project Vivado. \\ \bottomrule
+\end{tabularx}
+\caption{Cấu trúc repository của đồ án.}\label{tab:repo-tree}
+\end{table}

@@ -1,0 +1,197 @@
+\chapter{TRIỂN KHAI KIẾN TRÚC PHẦN CỨNG}
+
+\section{Kiến trúc tổng thể lõi AEAD}
+
+\subsection{Nhịp xử lý và phân chia tài nguyên}
+
+Mục tiêu của lõi là nhận một beat 128 bit mỗi 5 chu kỳ mà không dùng DSP hay BRAM/M10K. Trong 20 chu kỳ, ChaCha20 tạo trung bình một khối keystream 64 byte, vừa đủ cho bốn khối Poly1305. Để đạt nhịp này, ChaCha20 xử lý xen kẽ hai ma trận trên bốn đơn vị Quarter-Round (QR), còn Poly1305 dùng chung một bộ nhân tra bảng cho hai nhánh tích lũy.
+
+Hình~\ref{fig:ch2-aead-top} mô tả đường dữ liệu của lõi. Ở khối $c=0$, ChaCha20 sinh khóa dùng một lần: $r$ qua bước clamping trước khi lập bảng, còn $s$ dùng để tạo tag. Bảng~\ref{tab:aead-modules} phân chia chức năng của 19 module.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-aead-top.pdf}
+\caption[Lõi AEAD và đường chọn dữ liệu xác thực.]{Lõi \texttt{aead\_top}. Cả hai chiều đều xác thực \textit{ciphertext}. Nét đứt chỉ đường điều khiển hoặc ranh giới khối.}\label{fig:ch2-aead-top}
+\end{figure}
+
+\begin{table}[H]\tbl
+\fontsize{10.5bp}{13.5bp}\selectfont
+\begin{tabularx}{\linewidth}{@{}llY@{}}\toprule
+\textbf{Nhóm} & \textbf{Module} & \textbf{Chức năng chính} \\ \midrule
+AEAD & \id{aead_top} & Kết nối bốn kênh giao tiếp với năm khối con. \\
+ & \id{aead_control} & Điều phối gói qua 9 trạng thái, tạo byte mask, cờ cuối gói và khối độ dài LE64. \\
+ & \id{aead_datapath} & XOR 128 bit, đệm 0, chọn dữ liệu xác thực và giữ beat ra. \\
+ & \id{aead_tag} & Rút gọn $h$, cộng $s$ và so sánh song song 128 bit tag. \\ \midrule
+ChaCha20 & \id{cc20_core} & Điều phối hai ma trận và bộ đếm khối. \\
+ & \id{cc20_round} & Thực hiện một vòng bằng bốn QR song song. \\
+ & \id{cc20_round_map} & Chọn trạng thái đầu hoặc hoán vị các từ hồi tiếp cho vòng cột và vòng chéo. \\
+ & \id{cc20_qr_pipe2} ($\times 4$) & Thực hiện một QR qua hai tầng, giữ trạng thái vòng. \\
+ & \id{cc20_feedforward} & Cộng song song bốn từ với các từ khởi tạo tương ứng theo modulo $2^{32}$. \\
+ & \id{cc20_serializer} & Tách ma trận 512 bit thành các nhóm 128 bit trước khi cộng feed-forward. \\ \midrule
+Poly1305 & \id{p1305_core} & Điều phối bộ nhân và hai nhánh, chốt kết quả cùng cờ $h\ge p$. \\
+ & \id{p1305_control} & Điều phối lập bảng, nhân và ghép nhánh qua 9 trạng thái. \\
+ & \id{p1305_lanes} & Lưu hai tổng tích lũy 130 bit cho các khối chẵn và lẻ. \\
+ & \id{p1305_kcm_lookup} & Tách mỗi chữ số 28 bit thành 7 nhóm 4 bit và chọn nửa bảng theo hệ số. \\
+ & \id{p1305_kcm_bank} ($\times 7$) & Bộ nhớ phân tán $32 \times 134$ bit lưu 16 bội của $r$ và 16 bội của $r^2$ (LUTRAM/MLAB). \\
+ & \id{p1305_horner_mac} & Tích lũy Horner trong 5 chu kỳ, fold phần tràn và cộng theo 5 đoạn. \\
+ & \id{p1305_digit_product} & Căn chỉnh 7 tích tra bảng và nén 158 bit cho mỗi chữ số cơ số $2^{28}$. \\
+ & \id{p1305_csa_7to2} ($\times 2$) & Cây cộng giữ nhớ CSA $7 \to 2$ (158 bit trong tích chữ số và 132 bit trong Horner). \\
+ & \id{p1305_fold} & Hai tầng fold phần tràn và hợp nhất bit nhớ về 130 bit. \\ \bottomrule
+\end{tabularx}
+\caption{Phân cấp 19 module và chức năng trong lõi \texttt{aead\_top}.}\label{tab:aead-modules}
+\end{table}
+
+\subsection{Giao tiếp với hệ thống}
+
+Bốn kênh lệnh, dữ liệu vào, dữ liệu ra và kết quả bắt tay độc lập theo cặp \id{valid}/\id{ready} tại cạnh lên của \id{i_clk}. Tín hiệu reset \id{i_rst_n} đồng bộ, tích cực mức thấp. Lõi chỉ nhận dữ liệu sau khi sinh khóa $(r,s)$. AAD không tạo giao dịch ở đầu ra.
+
+Khi giải mã, lõi xuất \textit{plaintext} trước khi có kết quả xác thực để tránh phải lưu cả gói. Hệ thống phải cách ly vùng nhớ này và chỉ cho phép sử dụng dữ liệu khi cả \id{o_tag_valid} và \id{o_auth_ok} cùng ở mức 1.
+
+\section{Kiến trúc ChaCha20}
+
+\subsection{Quarter-Round hai tầng}
+
+Mỗi tầng QR thực hiện hai phép cộng 32 bit (Hình~\ref{fig:ch2-qr-pipe2}). Tầng đầu tính $a_1$, $c_2$ và giữ lại $b$, $d$ ban đầu. Tầng sau dùng $d$ gốc để tính lại $d_1$ song song với $b_2$.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-qr-pipe2.pdf}
+\caption[Đường dữ liệu Quarter-Round hai tầng.]{Đường dữ liệu hai tầng của \texttt{cc20\_qr\_pipe2}. Dấu cộng trong ô vuông là phép cộng modulo $2^{32}$, vòng tròn là XOR. ROL chỉ phép xoay trái; nhánh \texttt{d bypass} giữ $d$ gốc.}\label{fig:ch2-qr-pipe2}
+\end{figure}
+
+\subsection{Ánh xạ vòng cột và vòng chéo}
+
+Bốn QR song song xử lý đủ 16 từ của một vòng (Hình~\ref{fig:ch2-cc20-core}(a)). Các thanh ghi ra của QR giữ luôn ma trận 512 bit nên đường hồi tiếp không cần thêm thanh ghi. Bộ ánh xạ cấp trạng thái khởi tạo cho vòng đầu, sau đó nhóm lại các từ hồi tiếp theo cột hoặc đường chéo. Vòng thứ 20 luôn là vòng chéo nên chỉ cần nối dây cố định để trả các từ về thứ tự hàng.
+
+\subsection{Xen kẽ hai khối và xuất keystream}
+
+Hai vòng liên tiếp của cùng một ma trận phải cách nhau hai chu kỳ. Trong lịch 40 bước ở Hình~\ref{fig:ch2-cc20-core}(b), ma trận A dùng các bước chẵn từ bước 0, ma trận B dùng các bước lẻ từ bước 21. Cả hai đều bắt đầu bằng vòng cột. Mỗi ma trận cần 40 chu kỳ hoạt động cho 20 vòng, nhưng hai lần khởi động liên tiếp chỉ cách nhau luân phiên 21 và 19 chu kỳ, trung bình 20 chu kỳ/khối.
+
+Serializer xuất ngay 128 bit thấp và giữ lại 384 bit. Nhờ chia ma trận trước khi cộng với trạng thái khởi tạo, khối feed-forward chỉ cần bốn bộ cộng 32 bit song song. Khối 0 dùng hai nhóm 128 bit cho $r$ và $s$; mỗi khối payload dùng đủ bốn nhóm. Khi serializer chưa thể nhận ma trận đã tính xong, cả hai tầng QR và bộ đếm bước cùng dừng.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-cc20-core.pdf}
+\caption[Đường dữ liệu ChaCha20 và lịch xen kẽ hai ma trận.]{(a) Đường dữ liệu ChaCha20. (b) Lịch xen kẽ hai ma trận, mỗi thanh đầy đủ ứng với 20 vòng trong 40 chu kỳ.}\label{fig:ch2-cc20-core}
+\end{figure}
+
+\section{Kiến trúc Poly1305}
+
+\subsection{Hai nhánh tích lũy dùng chung bộ nhân}
+
+Bộ nhân nhận toán hạng mới sau 5 chu kỳ nhưng phải mất 9 chu kỳ mới trả kết quả. Theo công thức~(\ref{eq:p1305-step}), phép nhân kế tiếp phải chờ kết quả này. Để không phải chờ, lõi luân phiên xử lý hai nhánh chẵn và lẻ. Hai khối liên tiếp trong cùng nhánh cách nhau hai bậc của đa thức nên hệ số nhân là $r^2\bmod p$:
+\begin{equation}\label{eq:p1305-2lane}
+H_0 = M_0,\quad H_1 = M_1,\qquad H_k = (H_{k-2} r^2 + M_k) \bmod p \quad (k \ge 2),
+\end{equation}
+với $M_k=B_k+2^{128}$. Hai nhánh nhận trực tiếp $M_0$ và $M_1$ mà chưa cần nhân.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.98\linewidth]{graphics/fig-ch2-p1305-core.pdf}
+\caption[Kiến trúc hai nhánh Poly1305 và lịch dùng chung bộ nhân.]{(a) Đường dữ liệu Poly1305. (b) Hai nhánh L0 (chẵn) và L1 (lẻ) luân phiên nhận khối cách nhau 5 chu kỳ. KCM và Horner xử lý chồng lấp trong 6 chu kỳ đầu của mỗi khối.}\label{fig:ch2-p1305-core}
+\end{figure}
+
+Trong Hình~\ref{fig:ch2-p1305-core}(b), nhánh L0 nhận $M_2$ ở cạnh 0. Mạch chốt số hạng cộng $M_2$ ở cạnh 4 để L1 có thể nhận $M_3$ ở cạnh 5. Sau hai tầng fold, mạch ghi $H_2$ về L0 ở cạnh 9. Đến cạnh 10, L0 đọc lại $H_2$ để xử lý $M_4$. Như vậy, độ trễ 9 chu kỳ ngắn hơn khoảng cách giữa hai lần dùng cùng nhánh đúng 1 chu kỳ.
+
+\subsection{Bộ nhân KCM cơ số \texorpdfstring{$2^{28}$}{2²⁸} và nén tích chữ số}
+
+Hai hệ số $r$ và $r^2\bmod p$ cố định trong một gói nên có thể tra bảng các bội từ 0 đến 15 theo phương pháp KCM~\cite{wirthlin}. Mỗi bảng gồm 32 từ, mỗi từ rộng 134 bit vì $15\cdot 2^{130}<2^{134}$. Bảy bản sao trong LUTRAM/MLAB chiếm tổng cộng 30,016 bit và cho phép đọc đồng thời bảy nhóm 4 bit.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-p1305-kcm.pdf}
+\caption[Tách chữ số, tra bảng KCM và nén tích 158 bit.]{Tra bảng KCM song song cho một chữ số 28 bit và nén bảy tích thành phần thành tích 158 bit.}\label{fig:ch2-p1305-kcm}
+\end{figure}
+
+Phép nhân modulo cơ số lớn cho phép xử lý nhiều bit của toán hạng trong mỗi bước lặp~\cite{kornerup}. Đồ án chọn cơ số $2^{28}$ để chia toán hạng 130 bit thành năm chữ số từ $D_4$ đến $D_0$, mỗi chu kỳ xử lý một chữ số. Chữ số cao nhất có 18 bit và được đệm thêm 10 bit 0. Mạch ở Hình~\ref{fig:ch2-p1305-kcm} dịch trái kết quả tra bảng thứ $g$ thêm $4g$ bit ($0\le g\le 6$), nên độ rộng lớn nhất là $134+24=158$ bit. Bốn lớp CSA nén bảy tích thành hai hàng tổng và nhớ. Sáu bộ cộng song song chia hai hàng này thành năm đoạn 26 bit và một đoạn 28 bit. Cách chia giới hạn chuỗi truyền nhớ ở 28 bit và đặt ranh giới cuối đúng tại bit $5\times26=130$ để fold phần tràn.
+
+\subsection{Tích lũy Horner và fold phần tràn modulo \texorpdfstring{$p$}{p}}
+
+Ở mỗi bước Horner, mạch dịch trái tổng cũ 28 bit rồi cộng tích chữ số. Riêng bước $D_0$ cộng thêm $M_k$. Do $p=2^{130}-5$, phần tràn có trọng số $2^{130}\equiv 5\pmod p$. Mạch nhân phần này với 5 bằng cách cộng nó với bản dịch trái 2 bit, rồi nén cả bảy số hạng bằng cây CSA 132 bit (Hình~\ref{fig:ch2-fold}(a)).
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-fold.pdf}
+\caption[Tích lũy Horner và hai tầng fold phần tràn của Poly1305.]{(a) Tích lũy Horner với năm đoạn cộng song song. (b) Hai tầng fold phần tràn trên hai phần 32 bit và 98 bit.}\label{fig:ch2-fold}
+\end{figure}
+
+Năm đoạn cộng có ranh giới tại các bit 26, 52, 78 và 102. Mốc cuối thỏa $102+28=130$, nên sau lần dịch tiếp theo, 30 bit cao và bit nhớ $c_3$ đều được fold. Sau $D_0$, tầng fold thứ nhất chia tổng 132 bit tại bit 32 (Hình~\ref{fig:ch2-fold}(b)). Phần thấp cộng $2^{26}c_0$ và năm lần giá trị hai bit tràn; phần cao cộng $c_1,c_2,c_3$ theo đúng trọng số.
+
+Hai cờ dự báo cho biết phần thấp có tràn khi cộng 5 và phần cao có toàn bit 1 hay không. Nhờ đó, tầng thứ hai có thể hiệu chỉnh song song phần thấp ($+5$) và phần cao ($+1$) mà không truyền nhớ qua bit 32. Khi một phần sinh nhớ ở tầng đầu, phần dư tương ứng nhỏ hơn $2^{27}$ ở phần thấp hoặc $2^{71}$ ở phần cao, nên không thể tràn lần nữa khi hiệu chỉnh. Kết quả 130 bit chỉ cần trừ $p$ nếu thuộc khoảng $[p,p+4]$.
+
+\subsection{Lập bảng và ghép nhánh}
+
+Lập bảng mất $16+9+16=41$ chu kỳ (Hình~\ref{fig:ch2-p1305-fsm}). Mạch cộng dồn $r$ để ghi 16 bội đầu, dùng chính bộ nhân KCM tính $r^2$, rồi cộng dồn $r^2$ để ghi 16 bội còn lại. Trong lúc đó, hai nhánh có thể nhận trước $M_0$ và $M_1$. Nếu đã nhận hết gói, bộ điều khiển chuyển thẳng sang ghép nhánh khi bảng đầy.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-p1305-fsm.pdf}
+\caption{Điều khiển Poly1305 (\texttt{p1305\_control}).}\label{fig:ch2-p1305-fsm}
+\end{figure}
+
+Gọi $B$ là tổng của nhánh nhận khối cuối $M_{q-1}$ và $A$ là tổng của nhánh còn lại. Để khôi phục số mũ của từng khối trong đa thức gốc, mạch nhân $B$ với $r$ và $A$ với $r^2$:
+\begin{equation}\label{eq:p1305-merge}
+h_q = (A r^2 + B r) \bmod p.
+\end{equation}
+Với 10 khối ở Hình~\ref{fig:ch1-rfc-packet}, $A=M_0r^8+M_2r^6+\dots+M_8$ và $B=M_1r^8+M_3r^6+\dots+M_9$ theo modulo $p$. Ghép hai nhánh cho $h_{10}=\sum_{i=0}^{9}M_i r^{10-i}\bmod p$. Nếu gói chỉ có khối độ dài thì $A=0$ và $B=M_0$.
+
+Hai phép nhân $Ar^2$ và $Br$ bắt đầu ở cạnh $T$ và $T+5$. Tích thứ nhất về ở cạnh $T+9$, vừa kịp đưa vào thanh ghi số hạng cộng cho bước $D_0$ của tích thứ hai. Mạch dùng lại thanh ghi này để chốt $h_q$ ở cạnh $T+14$ (mục~\ref{sec:aead-latency}).
+
+\section{Điều khiển và đường dữ liệu AEAD}
+
+\subsection{Điều phối gói}
+
+Sau khi nạp $s$, bộ điều khiển bỏ qua pha AAD hoặc payload nếu độ dài tương ứng bằng 0 (Hình~\ref{fig:ch2-aead-fsm}). Ngay cả với gói rỗng, Poly1305 vẫn xác thực khối độ dài.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{graphics/fig-ch2-aead-fsm.pdf}
+\caption{Điều phối gói AEAD (\texttt{aead\_control}).}\label{fig:ch2-aead-fsm}
+\end{figure}
+
+Để giữ đồng bộ keystream và dữ liệu xác thực, lõi chỉ nhận một beat payload khi ChaCha20 và Poly1305 cùng sẵn sàng, đồng thời thanh ghi ra đang trống hoặc được đọc ngay trong chu kỳ đó. Lõi chỉ báo tag hợp lệ sau khi bên nhận đã lấy beat cuối.
+
+\subsection{Chọn dữ liệu xác thực và đệm byte}
+
+Poly1305 nhận AAD trực tiếp. Với payload, mạch lấy \textit{ciphertext} sau phép XOR khi mã hóa và trước phép XOR khi giải mã. Mask 16 bit xác định các byte hợp lệ để mạch đệm 0 theo quy tắc \texttt{pad16} ở cuối từng trường. Nếu bên nhận tạm dừng, thanh ghi ra giữ nguyên dữ liệu, byte mask và cờ cuối gói.
+
+\subsection{Tạo và đối chiếu tag}
+
+Khi $h\ge p$, hiệu $h-p$ chỉ nhận giá trị từ 0 đến 4 nên ba bit thấp của $h+5$ đủ biểu diễn kết quả rút gọn. Để tính $T=(h_{\text{red}}+s)\bmod 2^{128}$, mạch dùng một bộ cộng 64 bit trong hai chu kỳ: cộng nửa thấp trước, rồi chuyển bit nhớ sang phép cộng nửa cao.
+
+Khi giải mã, mạch so sánh song song 128 bit của tag vừa tính với tag đầu vào và báo kết quả qua \id{o_auth_ok}. Ngõ \id{o_tag} luôn bằng 0 khi giải mã hoặc khi tag chưa hợp lệ.
+
+\section{Độ trễ toàn gói và nhịp truyền dữ liệu}\label{sec:aead-latency}
+
+Mô phỏng mã hóa gói RFC~8439 §2.8.2 (12 byte AAD, 114 byte \textit{plaintext}) cho độ trễ 141 chu kỳ khi bên nhận luôn sẵn sàng. Bảng~\ref{tab:packet-edges} lấy cạnh nhận lệnh làm mốc 0.
+
+\begin{table}[H]\tbl
+\begin{tabularx}{\linewidth}{@{}Yrr@{}}\toprule
+\textbf{Khoảng thời gian} & \textbf{Cạnh đầu $\to$ cuối} & \textbf{Số chu kỳ} \\ \midrule
+Nhận lệnh đến chuyển beat đầu tiên & $0\to64$ & 64 \\
+Từ beat thứ nhất đến beat thứ hai & $64\to85$ & 21 \\
+Từ beat thứ hai đến beat thứ tám & $85\to115$ & $6\times5=30$ \\
+Từ beat cuối đến chuyển tag & $115\to141$ & 26 \\ \midrule
+\textbf{Từ lúc nhận lệnh đến khi chuyển tag} & $0\to141$ & \textbf{141} \\ \bottomrule
+\end{tabularx}
+\caption{Độ trễ của gói RFC~8439 §2.8.2 khi bên nhận không gây trễ.}\label{tab:packet-edges}
+\end{table}
+
+Khoảng cách 21 chu kỳ giữa hai beat đầu xuất phát từ thời gian lập bảng $r^2$. Poly1305 nạp trực tiếp AAD ở cạnh 44 và khối \textit{ciphertext} đầu ở cạnh 63 nên beat đầu ra ở cạnh 64. Khối kế tiếp cần nhân với $r^2$ nhưng bảng chỉ hoàn tất ở cạnh 83. Lõi nhận khối này ở cạnh 84 và chuyển beat thứ hai ở cạnh 85.
+
+Sau beat cuối, lõi nhận khối độ dài ở cạnh 119, bắt đầu hai phép nhân ghép nhánh ở cạnh 124 và 129, rồi chốt $h$ ở cạnh 138. Hai chu kỳ tiếp theo dành cho phép cộng $s$ trước khi chuyển tag ở cạnh 141.
+
+Từ beat thứ hai đến beat thứ tám, thông lượng đoạn đều là:
+\begin{equation}\label{eq:steady-tput}
+\text{Throughput}_{\text{đều}} = \frac{128\text{ bit}}{5\text{ chu kỳ}} \cdot f_{\text{clk}} = 25.6 \cdot f_{\text{clk}}\text{ (Mbps với } f_{\text{clk}} \text{ tính bằng MHz)}.
+\end{equation}
+Quy đổi kết quả mô phỏng ở 250~MHz, thông lượng đoạn đều đạt 6,400~Mbps. Nếu tính từ lúc nhận lệnh đến khi chuyển tag, thông lượng payload chỉ còn $114\times8\times250/141\approx 1{,}617$~Mbps. Cả hai giá trị đều chưa tính thời gian CPU và DMA.
+
+Bảng~\ref{tab:latency-contract} tổng hợp độ trễ và khoảng cách giữa hai lần khởi động của từng khối.
+
+\begin{table}[H]\tbl
+\begin{tabularx}{\linewidth}{@{}lrcY@{}}\toprule
+\textbf{Thành phần / Pha} & \textbf{Độ trễ} & \textbf{Nhịp lặp} & \textbf{Ghi chú} \\ \midrule
+\id{cc20_round} (1 vòng) & 2 chu kỳ & 1 chu kỳ & Bốn \id{cc20_qr_pipe2} chạy song song, xen kẽ hai khối A và B. \\
+20 lần lặp \id{cc20_round} & 40 chu kỳ & 20 chu kỳ (TB) & Luân phiên 21 và 19 chu kỳ/khối. \\
+Lập bảng $r$ / Tính $r^2$ / Lập bảng $r^2$ & 16 / 9 / 16 chu kỳ & 1 lần/gói & Nạp sớm 2 khối đầu $M_0, M_1$ trong lúc lập bảng. \\
+Phép nhân KCM + Horner + Fold & 9 chu kỳ & 5 chu kỳ/khối & Mỗi nhánh được đọc lại sau 10 chu kỳ. \\
+Hoàn tất tag (\id{aead_tag}) & 2 chu kỳ & 1 lần/gói & Tái sử dụng 1 bộ cộng 64 bit trong \id{ST_FINAL} và \id{ST_ADD}. \\
+Toàn gói RFC~8439 §2.8.2 (114 B) & 141 chu kỳ & --- & Từ cạnh nhận lệnh đến cạnh phát tag. \\ \bottomrule
+\end{tabularx}
+\caption{Độ trễ và nhịp lặp của các khối trong lõi \texttt{aead\_top}.}\label{tab:latency-contract}
+\end{table}
+
+

@@ -1,0 +1,9 @@
+\chapter{KẾT LUẬN}
+
+Lõi ChaCha20-Poly1305 duy trì nhịp 16 byte mỗi 5 chu kỳ với một bộ nhân dùng chung cho hai nhánh Poly1305. Hai lần cập nhật cùng một nhánh cách nhau 10 chu kỳ, trong khi bộ nhân trả kết quả sau 9 chu kỳ. Phía ChaCha20 xen kẽ hai khối qua bốn QR để đáp ứng cùng nhịp dữ liệu. Trên cả bốn FPGA, lõi post-route không dùng DSP hay block RAM.
+
+Chi phí khởi tạo và hoàn tất tag ảnh hưởng rõ nhất đến gói ngắn. Với 114 byte payload của RFC~8439 §2.8.2, lõi cần 141 chu kỳ từ lúc nhận lệnh đến lúc chuyển tag. Quy đổi ở 250~MHz, thông lượng của gói chỉ đạt 1.617~Gbps so với 6.400~Gbps ở đoạn đều.
+
+Cả hai bo đều đạt 50/50 vector kiểm thử. Trên KV260, System ILA ghi nhận khoảng cách 5 chu kỳ giữa các beat ghi từ beat thứ hai đến beat cuối. Dữ liệu thu được khớp đủ 114 byte \textit{ciphertext} và 16 byte tag. Trong lần thu riêng, hai cạnh START và DONE cách nhau 182 chu kỳ, tương ứng 728~ns ở 250~MHz. Với payload 64~KiB, phần mềm đo được 6.0387~Gbps ở 250~MHz.
+
+Trên DE10-Standard, SignalTap đo được 171 chu kỳ từ START đến DONE cho cùng gói, tương ứng 1.71~$\mu$s ở 100~MHz. Với payload 64~KiB, thông lượng đo từ phần mềm đạt 2.3162~Gbps, bằng 90.5\% mức 2.560~Gbps của lõi ở đoạn đều. Phép đo này bao gồm thời gian truyền qua DMA và thời gian CPU đọc trạng thái.
