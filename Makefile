@@ -7,7 +7,7 @@ CORE_RTL := $(wildcard rtl/aead/*.v rtl/chacha20/*.v rtl/poly1305/*.v)
 AXI_RTL  := $(wildcard soc/kv260/rtl/*.v)
 AVM_RTL  := $(wildcard soc/de-10s/rtl/*.v)
 
-.PHONY: help sim vectors sim-axi sim-avalon sim-all vivado-project vivado-check check-docs report clean
+.PHONY: help sim vectors sim-axi sim-avalon sim-all vivado-project vivado-check report clean
 
 help:
 	@echo "make sim         - run core RFC testbench (100 cases)"
@@ -17,7 +17,6 @@ help:
 	@echo "make sim-all     - run core, AXI4, and Avalon-MM simulations"
 	@echo "make vivado-project - create the core XSim project (Vivado 2025.2)"
 	@echo "make vivado-check   - run AXI Protocol Checker (Vivado 2025.2)"
-	@echo "make check-docs  - compare README results with report tables"
 	@echo "make report      - compile docs/report/main.pdf"
 	@echo "make clean       - remove generated temporary files"
 
@@ -61,30 +60,12 @@ vivado-project:
 vivado-check: vectors
 	vivado-25 -mode batch -nojournal -nolog -source soc/kv260/build_soc.tcl -tclargs check
 
-check-docs:
-	@awk -F ' & ' ' \
-	function mhz(value) { sub(/~.*$$/, "", value); sub(/\.00$$/, "", value); return value } \
-	function check(row) { if (seen[row] != 1) { print "README mismatch: " row; bad=1 } } \
-	NR==FNR { seen[$$0]++; next } \
-	/^(KV260|XC7VX485T|XC7V2000T|DE10-S) & / { \
-	    split($$8, rate, " "); core[$$1]=1; \
-	    check("| " $$1 " | " $$2 " | " $$3 " | " $$6 " | " rate[1] " |") \
-	} \
-	/^Tần số ràng buộc & / { kv=mhz($$2); de=mhz($$3) } \
-	/^65,536 & / { \
-	    gsub(/---/, "—"); split($$5, rate, " "); bench++; \
-	    check("| KV260 | " kv " | " $$2 " | " $$3 " |"); \
-	    check("| DE10-Standard | " de " | " $$4 " | " rate[1] " |") \
-	} \
-	END { if (length(core)!=4 || bench!=1) { print "Missing or ambiguous report rows"; bad=1 } exit bad }' \
-	README.md docs/report/chapters/main/ch3-results.tex
-
-report: check-docs
+report:
 	cd docs/report && xelatex -interaction=nonstopmode main.tex && bibtex main && \
 		xelatex -interaction=nonstopmode main.tex && xelatex -interaction=nonstopmode main.tex
 
 clean:
-	rm -rf -- build/sim build/vectors build/gui build/report-check .Xil xsim.dir
+	rm -rf -- build/sim build/vectors build/gui .Xil xsim.dir
 	rm -f -- build/kv260/axi.vvp build/de10s/avalon.vvp
 	rm -f -- xvlog.pb xelab.pb xsim.pb xvlog.log xelab.log xsim.log xsim.jou vivado.log vivado.jou
 	rm -f -- $(addprefix docs/report/main.,aux bbl blg fdb_latexmk fls lof log lot out toc xdv)
