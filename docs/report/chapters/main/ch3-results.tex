@@ -220,12 +220,12 @@ Cả hai SoC đều đạt yêu cầu setup và hold post-route với bộ thu 4
 \textbf{Thông số post-route} & \textbf{Kria KV260 (SoC + ILA 4,096)} & \textbf{DE10-Standard (SoC + SignalTap 4,096)} \\ \midrule
 Tần số ràng buộc & 250.00~MHz (chu kỳ 4.000~ns) & 100.00~MHz (chu kỳ 10.000~ns) \\
 WNS / WHS (ns) & $+0.019$ / $+0.007$ & $+0.946$ / $+0.077$ \\
-$F_{\max}$ / Vi phạm & 251.19~MHz / 0 vi phạm & 110.45~MHz (Slow $85^\circ$C) / 0 vi phạm trên 4 góc PVT \\ \midrule
-Tổng logic toàn SoC & 9,107 LUT (7.78\%), 2,027 CLB (13.85\%) & 6,007 ALM (14\%) \\
-Tổng thanh ghi toàn SoC & 12,585 FF (5.37\%) & 10,635 FF \\
-Bộ nhớ phân tán (LUTRAM/MLAB) & 580 LUTRAM (560 lõi + 20 \id{dbg_hub}) & 56 MLAB = 34,112 bit (49 lõi + 7 DMA FIFO) \\
-DSP toàn hệ thống & 0 / 1,248 (0\%) & 0 / 112 (0\%) \\
-Block RAM toàn hệ thống & 59.5 / 144 BRAM (41.32\%: 59 R36 + 1 R18) & 109 / 553 M10K (20\%, 888,832 bit) \\ \midrule
+$F_{\max}$ & 251.19~MHz & 110.45~MHz (Slow $85^\circ$C) \\ \midrule
+LUT / ALM & 9,107 (7.78\%) & 6,007 (14\%) \\
+FF & 12,585 (5.37\%) & 10,635 \\
+LUTRAM / MLAB & 580 & 56 \\
+DSP & 0 / 1,248 (0\%) & 0 / 112 (0\%) \\
+BRAM / M10K & 59.5 / 144 (41.32\%) & 109 / 553 (20\%) \\ \midrule
 \textbf{Ngoại vi AEAD (Lõi + DMA + CSR)} & \textbf{5,041 LUT, 4,972 FF, 0 DSP, 0 BRAM} & \textbf{4,296.0 ALM, 0 DSP, 0 M10K} \\
 \quad \id{u_core} (\id{aead_top}) & 4,670 LUT, 3,974 FF & 3,851.9 ALM \\
 \quad \id{u_dma} & 298 LUT, 658 FF & 379.2 ALM (gồm 7 MLAB FIFO) \\

@@ -4,7 +4,7 @@
 \DeclareOption*{\PassOptionsToClass{\CurrentOption}{memoir}}
 \ProcessOptions\relax
 \LoadClass[12pt,a4paper,openany]{memoir}
-\RequirePackage{lmodern,fontspec,amsmath,amssymb,graphicx,geometry,tabularx,float,xcolor,eso-pic,listings}
+\RequirePackage{lmodern,fontspec,amsmath,amssymb,graphicx,geometry,tabularx,float,xcolor,eso-pic,listings,indentfirst}
 \RequirePackage[unicode,hidelinks,bookmarksnumbered]{hyperref}
 \IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
 \setmonofont{Latin Modern Mono}[Scale=0.88,AutoFakeBold=1.5]
@@ -46,7 +46,9 @@
   \endgroup\clearpage}
 \makepagestyle{uit}
 \makeoddhead{uit}{\small Báo cáo Đồ án \ifx\@course\@empty môn học\else\@course\fi}{}{\small Huỳnh Nhật Phát (24521294)}
+\makeevenhead{uit}{\small Huỳnh Nhật Phát (24521294)}{}{\small Báo cáo Đồ án \ifx\@course\@empty môn học\else\@course\fi}
 \makeoddfoot{uit}{}{\thepage}{}
+\makeevenfoot{uit}{}{\thepage}{}
 \pagestyle{uit}\aliaspagestyle{chapter}{uit}
 \renewcommand{\chaptername}{Chương}
 \renewcommand{\thechapter}{\Roman{chapter}}

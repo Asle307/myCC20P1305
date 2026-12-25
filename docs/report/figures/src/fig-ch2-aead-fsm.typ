@@ -28,7 +28,7 @@
   state(684,407,"ST_TAG","Trả tag")
   v(102,314,407); lab(120,380,"i_mac_ready",side:left,n:19)
   h(242,366,444); lab(304,423,"i_mac_ready",n:19)
-  h(560,684,444); lab(622,423,"1 chu kỳ",n:19)
+  h(560,684,444); lab(622,423,"o_add_en",n:19)
   path(((780,483),(780,518),(15,518),(15,63),(48,63)))
   lab(416,503,"o_stop",n:19)
   lab(450,547,"Rẽ nhánh khi đã nạp s hoặc đã nhận beat AAD cuối.",n:20,i:true)
