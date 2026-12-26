@@ -154,9 +154,9 @@ update_compile_order -fileset sim_1
 close_project
 """
     command = 'if {[catch {' + setup + '} reason]} {puts stderr $reason; exit 1}\nexit\n'
-    subprocess.run(['vivado-25', '-mode', 'tcl', '-nojournal'], input=command,
+    subprocess.run(['vivado', '-mode', 'tcl', '-nojournal'], input=command,
                    cwd=work, text=True, check=True)
-    print(f'Run: (cd build/sim/vivado && vivado-25 -nojournal -nolog project/aead_wave.xpr)')
+    print(f'Run: (cd build/sim/vivado && vivado -nojournal -nolog project/aead_wave.xpr)')
 
 
 def main():

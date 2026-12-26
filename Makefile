@@ -58,7 +58,7 @@ vivado-project:
 	$(PYTHON) -B scripts/sim.py vivado
 
 vivado-check: vectors
-	vivado-25 -mode batch -nojournal -nolog -source soc/kv260/build_soc.tcl -tclargs check
+	vivado -mode batch -nojournal -nolog -source soc/kv260/build_soc.tcl -tclargs check
 
 report:
 	cd docs/report && xelatex -interaction=nonstopmode main.tex && bibtex main && \
